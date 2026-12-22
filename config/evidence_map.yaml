@@ -10,7 +10,7 @@
 stage1:
   shortlist_size: 10            # companies checked per news run
   min_fits: 3                   # a news run keeps checking extra candidates until at least this many fit
-  news_days: 7                  # only headlines from the last N days
+  news_days: 30                 # headlines from the last N days (Session 2: recent funding brings new budget)
   dedupe_window_days: 60        # skip companies already checked in the last N days
   funding_rounds_allowed: [series_a, series_b, series_c]
   rss_feeds:
