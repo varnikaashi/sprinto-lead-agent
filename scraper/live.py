@@ -50,7 +50,8 @@ def build(out, agent, pipe) -> dict:
     every = db.leads()
     leads = [l for l in every if l["status"] == "fit"]
     others = [{"name": l["name"] or l["domain"], "domain": l["domain"], "status": l.get("prospect_status") or "",
-               "reason": l["reason"], "category": l.get("category") or ""} for l in every if l["status"] != "fit"]
+               "reason": l["reason"], "category": l.get("category") or "", "can_approve": l["status"] not in ("fit", "not_fit")}
+              for l in every if l["status"] != "fit"]
 
     # 1. ICP-fit companies, with the reason and its sources
     fits = []
@@ -77,7 +78,7 @@ def build(out, agent, pipe) -> dict:
                      "poc": poc_research(l), "verification": l.get("verification") or "", "confidence": l.get("confidence")})
 
     # 2. drafts waiting for a person
-    drafts = [e for e in out.emails()["drafts"] if e["kind"] == "first"][::-1]
+    drafts = [e for e in out.emails()["drafts"] if e["kind"] in ("first", "follow_up")][::-1]
 
     # conversations: every company that has been emailed
     emails = db.emails()
@@ -196,13 +197,47 @@ def build(out, agent, pipe) -> dict:
     second_half = dpts[len(dpts) // 2:] if len(dpts) >= 4 else []
 
     # scoring alignment (slide 24): the agent's ICP decision vs your own call
+    approved = set(db.kv_get("human_approved") or [])
+    for f in fits:
+        f["approved_by_person"] = f["domain"] in approved
     calls = db.kv_get("manual_calls") or {}
     judged = [l for l in every if l["domain"] in calls]
-    agree = sum(1 for l in judged if (l["status"] == "fit") == (calls[l["domain"]] == "fit"))
+    agree = sum(1 for l in judged if ((l["status"] == "fit") and l["domain"] not in approved) == (calls[l["domain"]] == "fit"))
     for f in fits:
         f["your_call"] = calls.get(f["domain"], "")
     for o in others:
         o["your_call"] = calls.get(o["domain"], "")
+
+    # outcome attribution (Session 3): which opening angle led to replies, interest and meetings
+    from .outreach import PRIORITY
+    attr = {}
+    booked_ids = {m["company_id"] for m in db.meetings()}
+    by_cid = {}
+    for r in replies:
+        by_cid.setdefault(r["company_id"], []).append(r["label"])
+    for l in every:
+        first = next((e for e in sent if e["kind"] == "first" and e["domain"] == l["domain"]), None)
+        if not first:
+            continue
+        keys = [e["key"] for e in l["evidence"] if not e["bad"] and e["key"] in phrases and e["key"] != "b2b_software"]
+        keys.sort(key=lambda k: PRIORITY.index(k) if k in PRIORITY else 99)
+        angle = phrases[keys[0]] if keys else "general"
+        a = attr.setdefault(angle, {"angle": angle, "sent": 0, "replied": 0, "positive": 0, "meetings": 0})
+        a["sent"] += 1
+        labels = by_cid.get(first["company_id"], [])
+        a["replied"] += bool(labels)
+        a["positive"] += any(x in ("interested", "question", "hesitant") for x in labels)
+        a["meetings"] += first["company_id"] in booked_ids
+    learning = out.learning()
+    learned = {"rules": [{k: r.get(k) for k in ("id", "text", "active", "count", "source")} for r in learning["rules"]],
+               "phrases": learning["phrases"], "own": list(learning["own_phrases"]), "repeats": learning["repeats"],
+               "attribution": sorted(attr.values(), key=lambda a: -a["sent"])}
+
+    from .replies import follow_ups_due
+    fups = [{"company": f["company"].get("name") or f["company"]["domain"], "domain": f["company"]["domain"], "state": f["state"], "text": f["text"]}
+            for f in follow_ups_due(db, out.cfg, out._today())]
+    crm = [{"company": c["company"] or c["domain"], "action": c["action"], "note": c["note"], "time": _hms(c["created_at"]),
+            "date": (_t(c["created_at"]) or datetime.now(timezone.utc)).astimezone(IST).strftime("%d %b")} for c in db.crm_log()[:40]]
 
     p = pipe.snapshot()
     return {
@@ -214,7 +249,8 @@ def build(out, agent, pipe) -> dict:
         "fits": fits, "others": others, "drafts": drafts, "evals": db.kv_get("evals_last"), "evals_history": db.kv_get("evals_history") or [],
         "draft_dis": {"avg": davg, "points": dpts,
                       "trend": [round(sum(p["score"] for p in first_half) / len(first_half)), round(sum(p["score"] for p in second_half) / len(second_half))] if first_half else None},
-        "alignment": {"agree": agree, "total": len(judged)}, "suppressed": len(db.suppression_list()), "counters": counters, "conversations": conversations,
+        "alignment": {"agree": agree, "total": len(judged)}, "suppressed": len(db.suppression_list()),
+        "learned": learned, "follow_ups": fups, "crm": crm, "auto_run": db.kv_get("auto_run"), "daily_on": os.environ.get("DAILY_RUN", "on").lower() not in ("off", "0", "no"), "counters": counters, "conversations": conversations,
         "log": [{"time": _hms(a), "text": b} for a, b in log[:60]],
         "meetings": [{"company": m["company"] or m["domain"], "label": m["label"], "invite": "Sent", "link": m.get("link") or ""} for m in meetings],
         "disagreement": {"avg": avg, "points": pts, "threshold": 0.5,

@@ -74,6 +74,36 @@ class Outreach:
         return e
 
     # ------------------------------------------------------------ drafting
+    def approve_company(self, domain: str, find_contact=None) -> dict:
+        """A person promotes a 'Needs Human Review' company to a fit after reading its evidence (the brief's
+        human check on company qualification). The agent's own reading is kept, and the draft is written."""
+        lead = self._lead(domain)
+        if lead["status"] == "fit":
+            raise ActionError("It is already a fit.")
+        if lead["status"] == "not_fit":
+            raise ActionError("The agent rejected this one for a clear reason. Only companies that need a review can be approved.")
+        self._never_email(domain)
+        c = self.db.company(domain)
+        self.db._x("UPDATE companies SET status='fit', reason=? WHERE id=?",
+                   ("Approved as a fit by a person after review. The agent's reading: " + (lead["reason"] or ""), c["id"]))
+        self.db.add_status(c["id"], "ICP Qualified", "Approved by a person after review (the agent had flagged it for review)")
+        approved = self.db.kv_get("human_approved") or []
+        if domain not in approved:
+            self.db.kv_set("human_approved", approved + [domain])
+        if find_contact and not lead.get("email"):
+            try:
+                contact = find_contact(domain)
+                if contact:
+                    self.db._x("INSERT INTO contacts(company_id, run_id, email, name, title, source, confidence, verification, level, chosen) "
+                               "VALUES (?,?,?,?,?,?,?,?,?,1)", (c["id"], c.get("last_run_id"), contact.email, contact.name, contact.title,
+                                                                contact.source, contact.confidence, contact.verification, contact.level))
+                    self.db.add_status(c["id"], "Contact Identified", f"{contact.name or contact.email}, {contact.title or contact.source}")
+                else:
+                    self.db.add_status(c["id"], "Contact Unavailable", "Needs manual research")
+            except Exception:
+                pass
+        return self.draft(domain)
+
     def draft(self, domain: str) -> dict:
         lead = self._lead(domain)
         self._never_email(domain)
