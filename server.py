@@ -24,8 +24,7 @@ from scraper.workflow import ActionError, Outreach
 PORT = int(os.environ.get("PORT") or 8765)
 HOST = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
-INDEX = Path(__file__).resolve().parent / "web" / "index.html"     # the full workbench (/classic)
-LIVE = Path(__file__).resolve().parent / "web" / "live.html"       # the live results page (/)
+LIVE = Path(__file__).resolve().parent / "web" / "live.html"       # the one-page dashboard (/)
 
 
 def make_handler(pipe: Pipeline, out: Outreach, agent: ReplyAgent | None = None):
@@ -39,6 +38,7 @@ def make_handler(pipe: Pipeline, out: Outreach, agent: ReplyAgent | None = None)
         ("GET", r"/api/live", lambda m, b, q: live.build(out, agent, pipe)),
         ("POST", r"/api/evals", lambda m, b, q: evals.start() if evals else {"started": False}),
         ("POST", r"/api/judgement", lambda m, b, q: _judgement(out.db, b)),
+        ("POST", r"/api/approve", lambda m, b, q: out.approve_company(str(b.get("domain", "")).strip().lower(), _contact_finder(pipe))),
         ("GET", r"/api/leads", lambda m, b, q: pipe.db.leads()),
         ("POST", r"/api/run", lambda m, b, q: _run(pipe, b)),
         ("GET", r"/api/google", lambda m, b, q: {**out.google.status(), "gemini": bool(out.ask()), "ai": provider(out.keys),
@@ -95,8 +95,6 @@ def make_handler(pipe: Pipeline, out: Outreach, agent: ReplyAgent | None = None)
             u = urlparse(self.path)
             if method == "GET" and u.path in ("/", "/live"):
                 return self._send(200, LIVE.read_bytes(), "text/html; charset=utf-8")
-            if method == "GET" and u.path in ("/classic", "/index.html"):
-                return self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
             if method == "GET" and u.path == "/healthz":
                 return self._send(200, {"ok": True})
             if method == "GET" and u.path == "/oauth/start":
@@ -149,6 +147,15 @@ def make_handler(pipe: Pipeline, out: Outreach, agent: ReplyAgent | None = None)
             self._dispatch("POST")
 
     return Handler
+
+
+def _contact_finder(pipe):
+    from scraper.contacts import find_contact
+
+    def find(domain):
+        contact, _others, _size = find_contact(pipe.em, pipe.fetcher, pipe.keys.hunter, domain, [])
+        return contact
+    return find
 
 
 def _judgement(db, b):
@@ -243,6 +250,26 @@ def reply_watcher(agent: ReplyAgent, out: Outreach, stop: threading.Event):
                 print("Reply check failed:", e, file=sys.stderr)
 
 
+def daily_discovery(pipe: Pipeline, stop: threading.Event):
+    """The brief's 8:00 AM weekday discovery run (IST), inside the server: Render's free plan has no cron jobs.
+    Runs once per weekday; keep the service awake (cron-job.org pinging /healthz) so it is up at 8."""
+    from datetime import datetime, timedelta, timezone
+    ist = timezone(timedelta(hours=5, minutes=30))
+    while not stop.wait(60):
+        now = datetime.now(ist)
+        today = now.date().isoformat()
+        if now.weekday() >= 5 or now.hour < 8 or (now.hour, now.minute) > (11, 0):
+            continue                                  # weekdays, from 08:00 (catches up until 11:00 if it was asleep)
+        if (pipe.db.kv_get("auto_run") or {}).get("date") == today or not pipe.try_start():
+            continue
+        pipe.db.kv_set("auto_run", {"date": today, "at": now.isoformat(timespec="seconds"), "status": "running"})
+        try:
+            pipe.run(news=True, limit=10)
+            pipe.db.kv_set("auto_run", {"date": today, "at": now.isoformat(timespec="seconds"), "status": "done"})
+        except Exception as e:
+            pipe.db.kv_set("auto_run", {"date": today, "at": now.isoformat(timespec="seconds"), "status": f"failed: {e}"[:200]})
+
+
 def main():
     db = DB()
     pipe = Pipeline(db)
@@ -260,6 +287,8 @@ def main():
     print(f"  Google: {'connected as ' + g['email'] if g['connected'] else ('not connected yet' if g['client_file'] else 'not set up (see README)')}")
     print(f"  Every email goes to {recipient()}" + (" (DRY RUN: remove DRY_RUN_RECIPIENT before Demo Day)" if recipient() != DEMO_RECIPIENT else " (hard-coded for the demo)."))
     threading.Thread(target=reply_watcher, args=(agent, out, threading.Event()), daemon=True).start()
+    if os.environ.get("DAILY_RUN", "on").lower() not in ("off", "0", "no"):
+        threading.Thread(target=daily_discovery, args=(pipe, threading.Event()), daemon=True).start()
     srv = ThreadingHTTPServer((HOST, PORT), make_handler(pipe, out, agent))
     if "--no-browser" not in sys.argv and not os.environ.get("PORT"):
         threading.Timer(0.8, lambda: webbrowser.open(f"http://localhost:{PORT}")).start()
