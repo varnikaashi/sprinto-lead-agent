@@ -60,14 +60,20 @@ class Pipeline:
         label_headlines(items, ask)
         allowed = s1["funding_rounds_allowed"]
         picked, seen = [], set()
+        stats = {"named": 0, "tried": 0, "recent": 0}
+        self._news_stats = stats
         for it in items:
             if not it.name or it.round not in allowed:
                 continue
+            stats["named"] += 1
             key = it.name.lower()
             if key in seen or self.db.recently_checked(name=it.name, days=int(s1["dedupe_window_days"])):
                 continue
             seen.add(key)
             self._set(stage="Finding company websites", current=it.name)
+            stats["tried"] += 1
+            if stats["tried"] > limit * 3:
+                break                                 # don't spend forever guessing websites
             find_website(self.fetcher, it, self.keys.hunter)
             if not it.website or self.db.recently_checked(domain=it.website, days=int(s1["dedupe_window_days"])):
                 continue
@@ -117,6 +123,14 @@ class Pipeline:
                 jobs = jobs[:limit]
             else:   # take extra candidates, so the run can keep going until enough companies fit
                 jobs = [(it.website, it) for it in self._candidates_from_news(ask, min(limit * 2, 25))]
+                if not jobs:
+                    from .sources import LAST_READ
+                    st = getattr(self, "_news_stats", {})
+                    self._set(error=(f"Funding news found no new companies to check: {LAST_READ.get('feeds_ok', 0)} of "
+                                     f"{LAST_READ.get('feeds', 0)} news feeds answered, {LAST_READ.get('headlines', 0)} headlines this week, "
+                                     f"{st.get('named', 0)} named a Series A–C company, websites found for none"
+                                     + (f" (problems: {'; '.join(LAST_READ.get('errors', [])[:3])})" if LAST_READ.get("errors") else "")
+                                     + ". Use '+ Find companies → Check these websites' instead."))
             min_fits = int(self.em.stage1.get("min_fits", 3)) if not sites else 0
             fits = 0
             self._set(total=min(len(jobs), limit) if not sites else len(jobs))

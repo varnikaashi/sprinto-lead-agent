@@ -69,16 +69,31 @@ def headline_regex(title: str):
     return m.group("name").strip(" ,"), round_key(m.group("round"))
 
 
+FEED_UA = "Mozilla/5.0 (compatible; SprintoLeadDashboard/1.0; RSS reader)"
+LAST_READ: dict = {}      # what the last news read saw, shown when a run finds nothing
+
+
 def read_news(em: EvidenceMap, fetcher: Fetcher, now: datetime | None = None) -> list[NewsItem]:
     s1 = em.stage1
     now = now or datetime.now(timezone.utc)
     since = now - timedelta(days=int(s1["news_days"]))
     urls = list(s1.get("rss_feeds", [])) + [GOOGLE_NEWS.format(q=quote_plus(q), d=s1["news_days"]) for q in s1.get("google_news_queries", [])]
     items, seen = [], set()
+    LAST_READ.clear()
+    LAST_READ.update(feeds_ok=0, feeds=len(urls), headlines=0, errors=[])
     for u in urls:
         status, text = fetcher.raw(u)
+        if status != 200:                      # some feeds refuse unknown agents: try once as a feed reader
+            try:
+                r = fetcher.session.get(u, headers={"User-Agent": FEED_UA, "Accept": "application/rss+xml, application/xml, text/xml"}, timeout=20)
+                status, text = r.status_code, r.text
+            except Exception as e:
+                status, text = 0, ""
+                LAST_READ["errors"].append(f"{urlparse(u).netloc}: {type(e).__name__}")
         if status != 200:
+            LAST_READ["errors"].append(f"{urlparse(u).netloc}: HTTP {status}")
             continue
+        LAST_READ["feeds_ok"] += 1
         for it in parse_rss(text):
             if it.published and it.published < since:
                 continue
@@ -86,28 +101,34 @@ def read_news(em: EvidenceMap, fetcher: Fetcher, now: datetime | None = None) ->
             if k not in seen:
                 seen.add(k)
                 items.append(it)
+    LAST_READ["headlines"] = len(items)
     return items
 
 
 def label_headlines(items: list[NewsItem], ask=None) -> None:
-    """Fill name + round on each item. Gemini if available, otherwise the headline regex."""
+    """Fill name + round on each item. Gemini if available (in batches), and the headline pattern for anything
+    the AI left blank, so a bad AI answer never empties the run."""
     if ask and items:
-        try:
-            prompt = ("For each funding headline, give the company that raised money and its round. "
-                      'Reply JSON: {"items": [{"i": 0, "company": "...", "round": "Series B" or null}]}. '
-                      "Use null if the headline is not one company raising a round.\n\n"
-                      + "\n".join(f"{i}. {it.title}" for i, it in enumerate(items)))
-            data = ask(prompt) or {}
-            for row in data.get("items", []):
-                i = int(row.get("i", -1))
-                if 0 <= i < len(items) and row.get("company"):
-                    items[i].name = str(row["company"]).strip()
-                    items[i].round = round_key(row.get("round"))
-            return
-        except Exception:
-            pass
+        for start in range(0, len(items), 40):
+            batch = items[start:start + 40]
+            try:
+                prompt = ("For each funding headline, give the company that raised money and its round. "
+                          'Reply JSON: {"items": [{"i": 0, "company": "...", "round": "Series B" or null}]}. '
+                          "Use null if the headline is not one company raising a round.\n\n"
+                          + "\n".join(f"{i}. {it.title}" for i, it in enumerate(batch)))
+                data = ask(prompt) or {}
+                for row in data.get("items", []) or []:
+                    i = int(row.get("i", -1))
+                    if 0 <= i < len(batch) and row.get("company"):
+                        batch[i].name = str(row["company"]).strip()
+                        batch[i].round = round_key(row.get("round"))
+            except Exception:
+                pass
     for it in items:
-        it.name, it.round = headline_regex(it.title)
+        if not it.name or not it.round:
+            name, rnd = headline_regex(it.title)
+            if name and rnd:
+                it.name, it.round = name, rnd
 
 
 def _slug(name: str) -> str:
