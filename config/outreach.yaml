@@ -1,0 +1,57 @@
+# Settings for the outreach half of the workflow: drafting, sending, replies, follow-ups,
+# meetings and learning. Change a value here and the next action follows it.
+
+sender:
+  name: Your Name                 # used to sign emails
+  title: Growth, Sprinto
+
+# The ONLY things drafts may say about Sprinto. The AI is told not to claim anything else,
+# and replies asking about anything not listed here are sent to you instead of answered.
+product_facts:
+  - Sprinto automates compliance for SOC 2, ISO 27001, GDPR, HIPAA and other frameworks.
+  - It connects to a company's cloud, HR and engineering tools and collects audit evidence automatically.
+  - It monitors controls continuously and flags gaps before the auditor finds them.
+  - It helps teams answer customer security reviews and questionnaires faster.
+
+drafting:
+  max_words: 130                  # first emails longer than this are flagged
+  call_length_minutes: 20         # the call offered in the first email
+  examples_to_use: 5              # the top past corrections for similar situations, shown to the AI as examples
+  avoid_phrases:                  # flagged in a draft; you can add more on the "What it learned" tab
+    - I hope this email finds you well
+    - I came across your company
+    - game-changer
+    - streamline your compliance journey
+    - just checking in
+
+follow_up:
+  after_days: 3                   # follow up when there has been no reply for this many days
+  max_follow_ups: 2               # then stop
+
+replies:
+  check_every_minutes: 10         # (local use) while the dashboard is running and Google is connected
+  check_every_seconds: 10         # the reply agent checks Gmail this often
+  min_confidence: 0.7             # less sure than this goes to you
+
+scheduling:
+  timezone_name: India Standard Time (IST)
+  utc_offset: "+05:30"            # IST has no daylight saving, so a fixed offset is exact
+  call_minutes: 30
+  weekdays: [mon, tue, wed, thu, fri]
+  day_start: "10:00"
+  day_end: "18:00"
+  gap_between_intros_minutes: 30  # two intro calls are never back-to-back
+  min_notice_hours: 12            # never offer a slot sooner than this
+  search_days: 7                  # look this many days ahead for free slots
+  offer_count: 3                  # slots offered in one email
+  event_title: "Intro call: Sprinto x {company}"
+
+learning:
+  repeats_to_learn: 3             # the same kind of edit this many times becomes a rule
+  score_min_reviews: 3            # show a week's disagreement score once it has this many reviews
+  score_flag_above: 40            # flag a week whose score is above this (0 = always approved untouched)
+
+# Rules that must be right every time. They are checked in code and never come from learning.
+fixed_rules:
+  never_email_domains:            # existing Sprinto customers: never cold-email them
+    - sprinto.com

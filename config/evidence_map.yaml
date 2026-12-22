@@ -1,0 +1,246 @@
+# Evidence Map: every rule the Lead Dashboard uses lives in this file.
+# Change a number or a pattern here and the next run follows it. Nothing else needs editing.
+#
+# Patterns are Python regular expressions, matched case-insensitively against the visible
+# text of a page. Keep them in single quotes so backslashes stay as written.
+# look_on lists the page kinds to search, best first: a quote is taken from the first kind that has one.
+# Page kinds: home, trust, security, careers, jobs, pricing, about, and jobboard
+# (open roles read from a public Greenhouse, Lever or Ashby job board).
+
+stage1:
+  shortlist_size: 10            # companies checked per news run
+  min_fits: 3                   # a news run keeps checking extra candidates until at least this many fit
+  news_days: 7                  # only headlines from the last N days
+  dedupe_window_days: 60        # skip companies already checked in the last N days
+  funding_rounds_allowed: [series_a, series_b, series_c]
+  rss_feeds:
+    - https://techcrunch.com/category/fundraising/feed/
+  google_news_queries:
+    - '"Series A" SaaS raises'
+    - '"Series B" SaaS raises'
+    - '"Series C" B2B software raises'
+
+loop:
+  max_extra_pages: 4            # pages read after the homepage, at most
+  min_homepage_chars: 400       # less visible text than this = "too little text to judge"
+  fallback_at_limit: true       # out of pages and still unsure: true = ask a human, false = "Not a fit"
+  page_priority: [trust, security, careers, jobs, pricing, about]
+  link_patterns:                # words looked for in a link's address or text, per page kind
+    trust: ['trust', 'trust-center', 'trustcenter', 'trust center']
+    security: ['security', 'compliance', 'soc-?2', 'gdpr']
+    careers: ['careers', 'career', 'join-us', 'join us', 'work-with-us', "we're hiring"]
+    jobs: ['jobs', 'open-roles', 'openings', 'positions']
+    pricing: ['pricing', 'plans']
+    about: ['about', 'company', 'team']
+  path_guesses:                 # addresses tried when the homepage has no link of that kind
+    trust: ['/trust', '/trust-center']
+    security: ['/security']
+    careers: ['/careers']
+    jobs: ['/jobs']
+    pricing: ['/pricing']
+    about: ['/about']
+  trust_hosts: [safebase.io, trust.vanta.com, app.vanta.com, trust.drata.com, trustcenter, conveyor.com, whistic.com]
+  job_board_hosts:              # public job boards whose open roles are read through their APIs
+    greenhouse: [boards.greenhouse.io, job-boards.greenhouse.io]
+    lever: [jobs.lever.co]
+    ashby: [jobs.ashbyhq.com]
+
+decision:                       # Rubric 2: six signals, 100 points
+  fit_score: 70                 # 70+ = qualify: go straight to contact discovery and drafting
+  review_score: 40              # 40-69 = flag for the Growth Lead; under 40 = drop
+  funding_signal: growth_momentum   # a Series A-C round in the news counts as this signal
+
+# Plain-English sentences for outcomes that are not a single disqualifier.
+reasons:
+  wrong_stage: Wrong funding stage (not Series A–C).
+  thin_site: Its website shows too little text to judge.
+  not_enough_proof: Couldn't confirm from its website that it sells software to businesses.
+  review_band: Some buying signals, but not enough to be sure. Worth a quick look.
+  low_score: Too few buying signals to be worth emailing yet.
+  unreachable: We couldn't open its website.
+  no_ladder: Nobody from the contact ladder found. A person should pick who to email.
+
+signals:
+  b2b_software:
+    gate: true                  # Rubric 1: must be present before anything counts as a fit (no points)
+    weight: 0
+    phrase: sells software to businesses
+    description: The company sells a software product to other businesses.
+    look_on: [home, about, pricing]
+    patterns:
+      - '\b(?:B2B|SaaS)\b'
+      - '\b(?:book|request|get|schedule) a demo\b'
+      - '\bfor (?:teams|businesses|companies|enterprises|developers|engineering teams)\b'
+      - '\b(?:platform|software|tool|API|SDK) (?:for|that helps|built for)\b'
+      - '\bper (?:user|seat|member)\b'
+      - '\btrusted by (?:over )?[\d,]+\+? (?:companies|teams|businesses|organizations|organisations)\b'
+      - '\b(?:start|try) (?:your |a )?free trial\b'
+
+  enterprise_buyer_pressure:
+    weight: 25
+    phrase: sells to large companies
+    description: Enterprise plans, SSO, audit logs or enterprise sales hires. Enterprise buyers send security questionnaires.
+    look_on: [pricing, home, security, careers, jobs, jobboard, about]
+    patterns:
+      - '\b(?:SSO|SAML|SCIM)\b'
+      - '\bsingle sign[- ]on\b'
+      - '\benterprise (?:plan|tier|edition|pricing|customers|grade)\b'
+      - '\b(?:contact|talk to) (?:our )?sales\b'
+      - '\baudit logs?\b'
+      - '\bsecurity (?:questionnaire|review)s?\b'
+      - '\benterprise (?:account executive|AE|sales)\b'
+      - '\bFortune 500\b'
+
+  active_compliance_intent:
+    weight: 25
+    phrase: is working on its security certification
+    description: A SOC 2 / ISO 27001 effort in progress, or hiring for security and compliance.
+    look_on: [trust, security, careers, jobs, jobboard, home, about]
+    patterns:
+      - '\b(?:SOC ?2|ISO[ /-]?27001)\b[^.]{0,80}?\b(?:in progress|underway|pending|coming soon|in the works)\b'
+      - '\b(?:working towards?|pursuing|preparing for|currently undergoing|on track for)\b[^.]{0,40}?\b(?:SOC ?2|ISO[ /-]?27001)\b'
+      - '\bSOC ?2 Type (?:I|1)(?![I\d])'
+      - '\b(?:application|product|cloud|infrastructure|information) security engineer\b'
+      - '\bsecurity (?:engineer|lead|manager|analyst|architect|specialist)\b'
+      - '\b(?:GRC|InfoSec|DevSecOps)\b'
+      - '\bcompliance (?:manager|analyst|engineer|lead|specialist|officer)\b'
+      - '\bhead of (?:security|compliance)\b'
+
+  growth_momentum:
+    weight: 15
+    phrase: is growing fast
+    description: A recent Series A-C round, or many open roles.
+    look_on: [careers, jobs, jobboard, home, about]
+    patterns:
+      - '\b(?:raised|announces?|closed) (?:a |our |its )?(?:\$[\d.,]+\s*[MB]? )?Series [ABC]\b'
+      - '\bSeries [ABC] (?:funding|round)\b'
+      - "\\bwe(?:'re| are) hiring\\b"
+      - '\b(?:\d{2,}|[5-9]) open (?:roles|positions|jobs)\b'
+      - '\bgrowing (?:fast|quickly|our team)\b'
+
+  certification_gap:
+    weight: 15
+    phrase: talks about SOC 2, ISO or GDPR but isn't certified yet
+    description: Mentions security standards, but no completed certification (certified companies are dropped).
+    look_on: [trust, security, home, pricing, about]
+    patterns:
+      - '\bSOC ?2\b'
+      - '\bISO[ /-]?27001\b'
+      - '\bGDPR\b'
+      - '\bHIPAA\b'
+      - '\bPCI[ -]DSS\b'
+      - '\btrust (?:center|centre|portal)\b'
+
+  security_sensitive_buyers:
+    weight: 10
+    phrase: sells to buyers who care about security
+    description: Customers in finance, healthcare, government or others handling sensitive data.
+    look_on: [home, about, pricing, trust, security]
+    patterns:
+      - '\b(?:banks?|banking|fintech|financial (?:services|institutions)|insurers?|insurance)\b'
+      - '\b(?:healthcare|hospitals?|patient data|clinics?|health ?tech)\b'
+      - '\b(?:government|public sector|federal)\b'
+      - '\b(?:payroll|PII|personal data|sensitive data)\b'
+
+  cloud_native_stack:
+    weight: 10
+    phrase: is built in the cloud
+    description: Runs on AWS, Google Cloud or Azure, or is cloud-native, so Sprinto connects easily.
+    look_on: [home, security, trust, careers, jobs, jobboard, about]
+    patterns:
+      - '\b(?:AWS|Amazon Web Services|Google Cloud|GCP|Azure|Kubernetes|Terraform)\b'
+      - '\bcloud[- ]native\b'
+      - '\bserverless\b'
+
+disqualifiers:
+  consumer_only:
+    reason: Sells to consumers, not businesses.
+    description: The product is for individuals, not businesses.
+    unless: [b2b_software]      # ignored when the site also shows it sells to businesses
+    look_on: [home, about, pricing]
+    patterns:
+      - '\bdownload (?:it )?on the App Store\b'
+      - '\bget it on Google Play\b'
+      - '\bfor you and your (?:family|friends)\b'
+      - '\badd to (?:cart|bag)\b'
+      - '\bfree shipping\b'
+
+  not_software:
+    reason: Not a software company.
+    description: A services, retail or hospitality business rather than software.
+    unless: [b2b_software]
+    look_on: [home, about]
+    patterns:
+      - '\b(?:book a table|our menu|reservations)\b'
+      - '\b(?:law firm|real estate agency|dental clinic|hotel rooms)\b'
+      - '\b(?:construction|plumbing|landscaping) services\b'
+
+  too_large:
+    reason: 'Too big: a public or late-stage company.'
+    description: Listed on a stock exchange, or funded beyond Series C.
+    look_on: [home, about]
+    patterns:
+      - '\b(?:NASDAQ|NYSE|LSE|NSE|BSE)\s*:\s*[A-Z]{1,6}\b'
+      - '\binvestor relations\b'
+      - '\bSeries [D-H]\b'
+      - '\bannual report\b'
+
+  already_certified:
+    reason: Already certified (SOC 2 or ISO 27001), so it is unlikely to need Sprinto now.
+    description: A named, completed certification on the site. This ends the assessment.
+    look_on: [trust, security, home, about]
+    patterns:
+      - '\bSOC ?2(?: Type (?:II|2))? (?:certified|compliant|attested)\b'
+      - "\\b(?:we are|we're|is|are) SOC ?2 Type (?:II|2)\\b(?! audit (?:is )?in progress)"
+      - '\bSOC ?2 Type (?:II|2) (?:report|attestation) (?:is )?available\b'
+      - '\bISO[ /-]?27001[ -]certified\b'
+      - '\bcertified (?:to|under|against|for) ISO[ /-]?27001\b'
+      - '\bISO[ /-]?27001 certification (?:achieved|obtained|awarded)\b'
+
+  compliance_vendor:
+    reason: Sells compliance software itself (a competitor).
+    description: The company sells compliance automation, like Sprinto does.
+    look_on: [home, about]
+    patterns:
+      - '\bcompliance automation\b'
+      - '\bautomate (?:your )?(?:SOC ?2|ISO 27001|compliance)\b'
+      - '\bcontinuous compliance monitoring\b'
+      - '\btrust management platform\b'
+      - '\bGRC (?:platform|software)\b'
+
+# Rubric 3: who to email, best first. Title patterns use word boundaries, so "Director" never matches "CTO".
+poc_rules:
+  early_stage_max_people: 50    # under this headcount, skip security titles and go to the CTO or founder
+  early_stage_order: [3, 4, 1, 2]
+
+poc_hierarchy:
+  - level: 1
+    label: Head of Security / CISO / Head of Compliance
+    patterns:
+      - '\bCISO\b'
+      - '\bchief (?:information )?security officer\b'
+      - '\bchief compliance officer\b'
+      - '\b(?:head|director|vp|vice president),? (?:of )?(?:information )?(?:security|compliance|trust|GRC)\b'
+      - '\b(?:security|compliance|GRC|trust) (?:lead|manager|director|officer)\b'
+  - level: 2
+    label: Head of IT / Director of Infrastructure
+    patterns:
+      - '\b(?:head|director|vp|vice president),? (?:of )?(?:IT|information technology|infrastructure|platform|devops)\b'
+      - '\bIT (?:director|manager|lead)\b'
+      - '\binfrastructure (?:director|lead|manager)\b'
+  - level: 3
+    label: CTO / VP Engineering
+    patterns:
+      - '\bCTO\b'
+      - '\bchief technology officer\b'
+      - '\b(?:vp|vice president),? (?:of )?engineering\b'
+      - '\b(?:head|director) of engineering\b'
+      - '\bengineering director\b'
+  - level: 4
+    label: Founder / CEO
+    patterns:
+      - '\bCEO\b'
+      - '\bchief executive officer\b'
+      - '\bco-?founder\b'
+      - '\bfounder\b'
+      - '(?<!vice )\bpresident\b'

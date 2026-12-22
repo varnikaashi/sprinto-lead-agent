@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead Dashboard</title>
+<style>
+:root{--bg:#f7f7f8;--card:#fff;--line:#e6e6e9;--ink:#18181b;--mute:#6b6b76;--accent:#4b3fd1;--accent-soft:#efedfc;--green:#1e7b3c;--amber:#a65d00;--grey:#5f5f6b;--red:#b42318}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 20px 60px}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border-radius:8px;border:1px solid var(--line);background:#fff;padding:8px 14px;min-height:38px}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible,tr:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,textarea,select{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
+.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.danger{color:var(--red)}
+a{color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+h1{font-size:28px;margin:0;line-height:1.2}
+h2{font-size:18px;margin:0}
+h3{font-size:15px;margin:0}
+.sub{color:var(--mute);margin:4px 0 0}
+.hright{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.gchip{font-size:13px;color:var(--mute)}
+.gchip b{color:var(--green)}
+nav{display:flex;gap:4px;margin-top:20px;border-bottom:1px solid var(--line);overflow-x:auto}
+nav a{flex:none;text-decoration:none;color:var(--mute);padding:10px 12px;border-bottom:2px solid transparent;font-weight:600;white-space:nowrap}
+nav a.on{color:var(--ink);border-color:var(--accent)}
+nav a i{font-style:normal;display:inline-block;margin-left:6px;background:var(--accent);color:#fff;border-radius:99px;font-size:12px;padding:0 7px;line-height:19px}
+.view{display:none;margin-top:18px}.view.on{display:block}
+#panel{padding:18px;display:none;margin-bottom:14px}
+#panel.on{display:block}
+#panel textarea{width:100%;min-height:110px;resize:vertical;font-size:15px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;min-height:auto}
+#progress{display:none;padding:12px 16px;margin-bottom:14px}
+#progress.on{display:block}
+.bar{height:4px;background:#ececf0;border-radius:4px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.err{color:var(--red)}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.tile{text-align:left;padding:14px 16px;border-radius:12px;background:#fff;border:1px solid var(--line)}
+.tile b{display:block;font-size:30px;line-height:1.1}
+.tile span{color:var(--mute);font-size:14px}
+.tile.on{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+.t-all b{color:var(--ink)}.t-fit b{color:var(--green)}.t-email b{color:var(--accent)}.t-check b{color:var(--amber)}
+.tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:24px 0 10px}
+.tools h2{flex:1 1 auto}
+.tools input{width:260px;max-width:100%}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line)}
+td{padding:14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.lead{cursor:pointer}
+tr.lead:hover td{background:#fbfbfc}
+tbody tr:last-child td{border-bottom:0}
+.name{font-weight:700}
+.dom,.mute{color:var(--mute);font-size:13px}
+.warn{color:var(--amber);font-size:13px}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap}
+.p-fit{background:#e6f4ea;color:var(--green)}.p-check{background:#fdf1e1;color:var(--amber)}.p-not_fit{background:#efeff2;color:var(--grey)}
+.p-acc{background:var(--accent-soft);color:var(--accent)}
+.stage{display:block;margin-top:6px;font-size:12px;color:var(--accent);font-weight:600}
+.email{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.copy{font-size:12px;padding:1px 8px;min-height:24px;margin-left:6px;vertical-align:1px}
+.who{font-size:14px}
+.ok{color:var(--green);font-size:13px}.likely{color:var(--amber);font-size:13px}
+.why{font-size:14px;max-width:340px}
+.date{color:var(--mute);font-size:14px;white-space:nowrap}
+.detail td{background:#fbfbfc;padding:16px 18px 20px}
+.detail h4,.lbl{margin:12px 0 4px;font-size:13px;color:var(--mute);font-weight:600}
+.detail h4:first-child{margin-top:0}
+.quote{margin:6px 0;padding:8px 12px;background:#fff;border:1px solid var(--line);border-radius:8px;font-size:14px}
+.quote small{color:var(--mute)}
+.quote.bad{border-color:#f0d3d3}
+.empty{padding:40px 20px;text-align:center;color:var(--mute)}
+.banner{padding:12px 16px;border-radius:12px;background:var(--accent-soft);margin-bottom:14px;font-size:14px}
+.split{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px;align-items:start}
+.list{display:grid;gap:8px}
+.li{text-align:left;width:100%;padding:12px 14px;border-radius:12px;background:#fff;border:1px solid var(--line);min-height:auto}
+.li.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.li small{display:block;color:var(--mute)}
+.pad{padding:18px}
+.field{display:grid;gap:4px;margin-top:10px;font-size:13px;color:var(--mute);font-weight:600}
+.field input,.field textarea{font-size:15px;color:var(--ink);font-weight:400;width:100%}
+#e-body{min-height:300px;line-height:1.55;resize:vertical}
+.flags{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:4px}
+.flags li{color:var(--amber);font-size:14px}.flags li::before{content:"⚠ "}
+.notes{color:var(--mute);font-size:13px;margin:8px 0 0}
+.cards{display:grid;gap:12px}
+.rcard{padding:16px}
+.rcard .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.msg{white-space:pre-wrap;background:#fbfbfc;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14px;margin-top:10px;max-height:220px;overflow:auto}
+.need{background:#fde8e8;color:var(--red)}
+.kv{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:4px 12px;font-size:14px;margin-top:10px}
+.kv dt{color:var(--mute)}.kv dd{margin:0}
+.slots{display:grid;gap:6px;margin-top:8px}
+.slot{display:flex;gap:8px;align-items:center;font-size:14px}
+.slot input{width:auto;min-height:auto}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.rules{margin:0;padding-left:18px;font-size:14px}
+.rule{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.rule:last-child{border-bottom:0}
+.rule.off p{color:var(--mute);text-decoration:line-through}
+.rule p{margin:0;flex:1 1 300px;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;gap:6px;align-items:center;background:#efeff2;border-radius:99px;padding:2px 4px 2px 10px;font-size:13px}
+.chip button{min-height:22px;padding:0 6px;border:0;background:none}
+details summary{cursor:pointer;color:var(--accent);font-size:14px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:8px}
+.pair pre{white-space:pre-wrap;font:13px/1.5 inherit;background:#fbfbfc;border:1px solid var(--line);border-radius:8px;padding:10px;margin:0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;display:none;max-width:calc(100% - 32px);z-index:9}
+.toast.on{display:block}
+@media (max-width:760px){
+ .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #leads thead{display:none}
+ #leads table,#leads tbody,#leads tr,#leads td{display:block;width:100%}
+ tr.lead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:14px;border-bottom:1px solid var(--line)}
+ tr.lead td{padding:0;border:0}
+ tr.lead td.c-co{grid-column:1}tr.lead td.c-st{grid-column:2;text-align:right}
+ tr.lead td.c-who,tr.lead td.c-why,tr.lead td.c-date{grid-column:1 / -1}
+ .why{max-width:none}
+ .tools input{width:100%}
+ .split,.grid2,.pair{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Lead Dashboard</h1>
+      <p class="sub">Every company checked, whether it fits Sprinto, and who to email.</p>
+    </div>
+    <div class="hright">
+      <span class="gchip" id="gchip"></span>
+      <button class="primary" id="open">+ Find new leads</button>
+    </div>
+  </header>
+
+  <nav id="nav">
+    <a href="#leads" data-v="leads">Leads</a>
+    <a href="#emails" data-v="emails">Emails to approve<i id="b-emails" hidden></i></a>
+    <a href="#replies" data-v="replies">Replies<i id="b-replies" hidden></i></a>
+    <a href="#meetings" data-v="meetings">Meetings<i id="b-meetings" hidden></i></a>
+    <a href="#agent" data-v="agent">Reply agent</a>
+    <a href="#crm" data-v="crm">CRM</a>
+    <a href="#learned" data-v="learned">What it learned</a>
+  </nav>
+
+  <!-- ===================================================== LEADS -->
+  <section class="view" id="v-leads">
+    <section class="card" id="panel" aria-label="Find new leads">
+      <label for="sites"><b>Paste company websites, one per line</b></label>
+      <textarea id="sites" placeholder="tailscale.com&#10;posthog.com&#10;cal.com"></textarea>
+      <div class="row">
+        <button class="primary" id="go">Check these websites</button>
+        <button class="linkbtn" id="news">or use this week's funding news</button>
+        <span style="flex:1"></span>
+        <button id="close">Close</button>
+      </div>
+      <div id="err" class="err" role="alert"></div>
+    </section>
+    <div id="progress" class="card" aria-live="polite">
+      <div id="ptext">Starting…</div>
+      <div class="bar"><i id="pbar"></i></div>
+    </div>
+    <div class="tiles" id="tiles">
+      <button class="tile t-all on" data-f="all"><b id="n-all">0</b><span>Companies checked</span></button>
+      <button class="tile t-fit" data-f="fit"><b id="n-fit">0</b><span>Good fits</span></button>
+      <button class="tile t-email" data-f="email"><b id="n-email">0</b><span>Emails ready</span></button>
+      <button class="tile t-check" data-f="check"><b id="n-check">0</b><span>Need your check</span></button>
+    </div>
+    <div class="tools">
+      <h2 id="ftitle">All companies</h2>
+      <input id="q" type="search" placeholder="Search company or email" aria-label="Search company or email">
+      <button id="csv">Download CSV</button>
+    </div>
+    <div class="card" id="leads">
+      <table>
+        <thead><tr><th>Company</th><th>Status</th><th>Who to email</th><th>Why</th><th>Checked</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty">No companies yet. Click <b>+ Find new leads</b> to start.</div>
+    </div>
+  </section>
+
+  <!-- ===================================================== EMAILS -->
+  <section class="view" id="v-emails">
+    <div class="banner" id="e-banner" hidden></div>
+    <div class="split">
+      <div>
+        <div class="list" id="e-list"></div>
+        <p class="lbl" style="margin-top:18px">Sent</p>
+        <div class="list" id="e-sent"></div>
+      </div>
+      <div class="card pad" id="e-editor"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================== REPLIES -->
+  <section class="view" id="v-replies">
+    <div class="row" style="margin:0 0 14px">
+      <button class="primary" id="r-check">Check for replies now</button>
+      <span class="mute" id="r-last"></span>
+    </div>
+    <div class="cards" id="r-list"></div>
+    <h2 style="margin:26px 0 10px">No reply yet</h2>
+    <div class="card" id="f-list"></div>
+  </section>
+
+  <!-- ===================================================== MEETINGS -->
+  <section class="view" id="v-meetings">
+    <div class="grid2">
+      <div class="cards" id="m-waiting"></div>
+      <div class="cards">
+        <div class="card pad"><h2>Rules every booking follows</h2><ul class="rules" id="m-rules" style="margin-top:8px"></ul>
+          <p class="lbl" style="margin-top:16px">Check a time</p>
+          <div class="row" style="margin-top:0"><input type="date" id="m-date" aria-label="Date"><input type="time" id="m-time" step="900" value="11:00" aria-label="Time (IST)"><button id="m-check">Check</button></div>
+          <div id="m-result" class="notes" aria-live="polite"></div>
+        </div>
+        <div class="card pad"><h2>Booked</h2><div id="m-upcoming" style="margin-top:8px"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== AGENT -->
+  <section class="view" id="v-agent">
+    <div class="card pad" style="margin-bottom:14px">
+      <div class="row" style="margin:0;justify-content:space-between">
+        <div><h2>The reply agent answers on its own</h2>
+          <p class="notes" id="a-explain"></p></div>
+        <div class="row" style="margin:0"><button id="a-check">Check Gmail now</button><button class="primary" id="a-toggle"></button></div>
+      </div>
+    </div>
+    <div class="cards" id="a-list"></div>
+    <details style="margin-top:18px"><summary>How the agent decides: tools, rules and the retry table</summary><div id="a-tools" class="card pad" style="margin-top:8px"></div></details>
+  </section>
+
+  <!-- ===================================================== CRM -->
+  <section class="view" id="v-crm">
+    <div class="card"><table><thead><tr><th>When</th><th>Company</th><th>What happened</th><th>Detail</th></tr></thead><tbody id="crm-rows"></tbody></table>
+    <div class="empty" id="crm-empty">Nothing recorded yet.</div></div>
+  </section>
+
+  <!-- ===================================================== LEARNED -->
+  <section class="view" id="v-learned">
+    <div class="banner" id="l-banner" hidden></div>
+    <div class="grid2">
+      <div class="card pad">
+        <h2>Writing rules</h2>
+        <p class="notes" id="l-explain"></p>
+        <div id="l-rules"></div>
+        <div class="row"><input id="l-new" placeholder="Add your own rule, e.g. Never use exclamation marks" style="flex:1"><button id="l-add">Add rule</button></div>
+      </div>
+      <div class="card pad">
+        <h2>Phrases to avoid</h2>
+        <div class="chips" id="l-phrases" style="margin-top:10px"></div>
+        <div class="row"><input id="l-phrase" placeholder="Add a phrase" style="flex:1"><button id="l-padd">Add</button></div>
+      </div>
+    </div>
+    <h2 style="margin:26px 0 10px">Disagreement score</h2>
+    <div class="card pad" id="l-scores"></div>
+    <h2 style="margin:26px 0 10px">Your recent reviews</h2>
+    <div class="cards" id="l-edits"></div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "";
+const STATUS = {fit:["Good fit","p-fit"], check:["Check yourself","p-check"], not_fit:["Not a fit","p-not_fit"]};
+const STAGE = {emailed:"Emailed", interested:"Interested: book a call", times_offered:"Meeting times offered", booked:"Meeting booked",
+  not_interested:"Said no", paused:"Out of office", needs_you:"Replied: needs you", no_response:"No reply"};
+const TITLES = {all:"All companies", fit:"Good fits", email:"Emails ready", check:"Need your check"};
+const PLAIN = {b2b_software:"Sells software to businesses", compliance_gap:"Working towards SOC 2 / ISO 27001",
+  compliance_mentioned:"Talks about SOC 2, ISO or GDPR", trust_page:"Has a security page", enterprise_motion:"Sells to large companies",
+  security_hiring:"Hiring for security", enterprise_sales_hiring:"Hiring enterprise sales",
+  consumer_only:"Sells to consumers", not_software:"Not a software company", too_large:"Public or late-stage", compliance_vendor:"Sells compliance software"};
+const KIND = {home:"homepage", trust:"trust page", security:"security page", careers:"careers", jobs:"jobs page", jobboard:"job board", pricing:"pricing", about:"about"};
+const EKIND = {first:"First email", follow_up:"Follow-up", times:"Meeting times", agent_propose_times:"Agent: times offered",
+  agent_confirm:"Agent: booking confirmed", agent_answer:"Agent: reply", agent_close:"Agent: polite close", agent_clarify:"Agent: question back"};
+
+let leads = [], filter = "all", open = new Set(), lastCount = -1, polling = null;
+let G = {connected:false}, E = {drafts:[], sent:[]}, selE = null, R = null, M = null, L = null;
+
+function toast(m){ const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 3500); }
+async function api(path, body){
+  const r = await fetch(path, body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Something went wrong.");
+  return j;
+}
+async function act(btn, fn){
+  if (btn) btn.disabled = true;
+  try { return await fn(); } catch (e) { toast(e.message); } finally { if (btn) btn.disabled = false; }
+}
+
+/* ---------------------------------------------------------------- navigation */
+function show(){
+  const v = (location.hash || "#leads").slice(1);
+  const name = ["leads","emails","replies","meetings","agent","crm","learned"].includes(v) ? v : "leads";
+  document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + name));
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.v === name));
+  ({emails:loadEmails, replies:loadReplies, meetings:loadMeetings, learned:loadLearned, leads:loadLeads, agent:loadAgent, crm:loadCrm})[name]();
+}
+addEventListener("hashchange", show);
+
+async function loadGoogle(){
+  try { G = await api("/api/google"); } catch (e) { return; }
+  $("gchip").innerHTML = (G.connected ? `Gmail &amp; Calendar: <b>connected</b> ${esc(G.email)}${G.admin ? "" : ' · <a href="#" id="gdisc">disconnect</a>'}`
+    : G.client_file ? (G.admin ? `Gmail not connected yet (the owner connects it)` : `<a href="/oauth/start">Connect Google</a> to send and book`) : `Gmail &amp; Calendar not set up · see README`)
+    + (G.dry_run ? `<br><b style="color:var(--amber)">DRY RUN: emails go to ${esc(G.recipient)}, not the demo inbox</b>` : `<br>Every email goes to <b style="color:var(--accent)">${esc(G.recipient || "")}</b> (demo inbox)`);
+  const d = $("gdisc"); if (d) d.onclick = async e => { e.preventDefault(); if (confirm("Disconnect Gmail and Calendar?")) { await api("/api/google/disconnect", {}); loadGoogle(); } };
+}
+async function badges(){
+  try {
+    const [e, r, m] = await Promise.all([api("/api/emails"), api("/api/replies"), api("/api/meetings")]);
+    E = e; R = r; M = m;
+    setBadge("b-emails", e.drafts.length);
+    setBadge("b-replies", r.replies.filter(x => !x.handled).length + r.follow_ups.filter(x => x.state === "due").length);
+    setBadge("b-meetings", m.waiting.length);
+  } catch (_) {}
+}
+function setBadge(id, n){ const b = $(id); b.hidden = !n; b.textContent = n; }
+
+/* ---------------------------------------------------------------- leads */
+const hasEmail = l => !!l.email;
+function visible(){
+  const q = $("q").value.trim().toLowerCase();
+  return leads.filter(l => (filter === "all" || (filter === "email" ? hasEmail(l) : l.status === filter)) &&
+    (!q || [l.name, l.domain, l.email, l.contact_name].join(" ").toLowerCase().includes(q)));
+}
+function who(l){
+  if (!l.email) return l.status === "fit" ? '<span class="likely">Not found yet</span>' : '<span class="dom">—</span>';
+  let h = `<span class="email">${esc(l.email)}</span><button class="copy" data-copy="${esc(l.email)}" aria-label="Copy ${esc(l.email)}">Copy</button>`;
+  h += l.contact_name ? `<div class="who"><b>${esc(l.contact_name)}</b>${l.contact_title ? ", " + esc(l.contact_title) : ""}</div>`
+    : `<div class="who dom">${l.contact_source === "website" ? "found on their website" : esc(l.contact_title)}</div>`;
+  if (l.verification === "valid") h += '<div class="ok">✓ Confirmed email</div>';
+  else if (l.confidence != null && l.contact_source === "hunter") h += `<div class="likely">Likely email (${Number(l.confidence)}% sure), not confirmed</div>`;
+  else h += '<div class="likely">Likely email, not confirmed</div>';
+  return h;
+}
+function detail(l){
+  let h = "";
+  if (l.status === "fit" && l.email && !l.stage) h += `<div class="row" style="margin:0 0 6px"><button class="primary" data-draft="${esc(l.domain)}">Write email</button><span class="mute">Opens a draft for you to review. Nothing is sent until you approve it.</span></div>`;
+  if (l.stage) h += `<h4>Outreach</h4><div>${esc(STAGE[l.stage] || l.stage)}</div>`;
+  h += `<h4>Pages read</h4><div>${l.pages.map(p => esc(KIND[p.kind] || p.kind)).join(" → ") || "—"}</div>`;
+  if (l.note) h += `<h4>Please check</h4><div class="warn">${esc(l.note)}</div>`;
+  if (l.other_emails.length) h += `<h4>Other emails found on the site</h4><div>${l.other_emails.map(e => `<span class="email">${esc(e)}</span>`).join(", ")}</div>`;
+  if (l.news && l.news.title) h += `<h4>Found in the news</h4><div>${safeUrl(l.news.url) ? `<a href="${esc(l.news.url)}" target="_blank" rel="noopener">${esc(l.news.title)}</a>` : esc(l.news.title)}</div>`;
+  h += `<h4>What we found on their website</h4>`;
+  h += l.evidence.length ? l.evidence.map(e => `<div class="quote ${e.bad ? "bad" : ""}"><small>${esc(PLAIN[e.key] || e.key)}</small><br>“${esc(e.quote)}” ${safeUrl(e.url) ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">page ↗</a>` : ""}</div>`).join("") : '<div class="dom">No quotes found.</div>';
+  return h;
+}
+function render(){
+  $("n-all").textContent = leads.length;
+  $("n-fit").textContent = leads.filter(l => l.status === "fit").length;
+  $("n-email").textContent = leads.filter(hasEmail).length;
+  $("n-check").textContent = leads.filter(l => l.status === "check").length;
+  document.querySelectorAll(".tile").forEach(t => t.classList.toggle("on", t.dataset.f === filter));
+  $("ftitle").textContent = TITLES[filter];
+  const rows = visible();
+  $("rows").innerHTML = rows.map(l => {
+    const [label, cls] = STATUS[l.status] || [l.status, "p-not_fit"];
+    const isOpen = open.has(l.domain);
+    return `<tr class="lead" tabindex="0" data-d="${esc(l.domain)}" aria-expanded="${isOpen}">
+      <td class="c-co"><div class="name">${esc(l.name || l.domain)}</div><div class="dom">${esc(l.domain)}</div>${l.note ? '<div class="warn">Check it’s the right company</div>' : ""}</td>
+      <td class="c-st"><span class="pill ${cls}">${esc(label)}</span>${l.stage ? `<span class="stage">${esc(STAGE[l.stage] || l.stage)}</span>` : ""}</td>
+      <td class="c-who">${who(l)}</td>
+      <td class="c-why"><div class="why">${esc(l.reason)}</div></td>
+      <td class="c-date"><span class="date">${esc(l.checked)}</span></td></tr>` +
+      (isOpen ? `<tr class="detail"><td colspan="5">${detail(l)}</td></tr>` : "");
+  }).join("");
+  $("empty").style.display = rows.length ? "none" : "block";
+  $("empty").innerHTML = leads.length ? "No companies match." : "No companies yet. Click <b>+ Find new leads</b> to start.";
+}
+async function loadLeads(){ try { leads = await api("/api/leads"); render(); } catch (e) {} }
+async function poll(){
+  let s; try { s = await api("/api/state"); } catch (e) { return; }
+  const p = $("progress");
+  if (s.running){
+    p.classList.add("on"); $("go").disabled = true;
+    const n = Math.min(s.done + 1, s.total);
+    $("ptext").textContent = s.current && s.total ? `Checking ${s.current} (${n} of ${s.total})` : (s.stage || "Working") + "…";
+    $("pbar").style.width = s.total ? (s.done / s.total * 100) + "%" : "8%";
+  }
+  if (s.results.length !== lastCount){ lastCount = s.results.length; loadLeads(); }
+  if (!s.running){
+    $("go").disabled = false;
+    if (p.classList.contains("on")){
+      $("ptext").textContent = s.error ? "Something went wrong: " + s.error : `Done. Checked ${s.results.length} compan${s.results.length === 1 ? "y" : "ies"}.`;
+      $("pbar").style.width = "100%"; setTimeout(() => p.classList.remove("on"), 4000);
+    }
+    clearInterval(polling); polling = null;
+  }
+}
+function startPolling(){ if (!polling){ polling = setInterval(poll, 800); poll(); } }
+async function start(body){
+  $("err").textContent = "";
+  const r = await fetch("/api/run", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  if (!r.ok){ const j = await r.json().catch(() => ({})); $("err").textContent = j.error || "Couldn’t start."; return; }
+  $("progress").classList.add("on"); $("ptext").textContent = "Starting…"; $("pbar").style.width = "4%";
+  lastCount = 0; startPolling();
+}
+function csv(){
+  const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const head = ["Company","Website","Status","Email","Contact","Why","Checked"];
+  const lines = [head.map(cell).join(",")].concat(visible().map(l => [l.name || l.domain, l.website || l.domain, (STATUS[l.status] || [l.status])[0], l.email,
+    [l.contact_name, l.contact_title].filter(Boolean).join(", "), l.reason, l.checked].map(cell).join(",")));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], {type:"text/csv"}));
+  a.download = `leads-${filter}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("open").onclick = () => { location.hash = "#leads"; $("panel").classList.add("on"); $("sites").focus(); };
+$("close").onclick = () => $("panel").classList.remove("on");
+$("go").onclick = () => {
+  const sites = $("sites").value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+  if (!sites.length){ $("err").textContent = "Paste at least one website."; return; }
+  start({sites, news:false, limit:10, ai:true});
+};
+$("news").onclick = () => start({sites:[], news:true, limit:10, ai:true});
+$("csv").onclick = csv;
+$("q").oninput = render;
+$("tiles").onclick = e => { const t = e.target.closest(".tile"); if (t){ filter = t.dataset.f; render(); } };
+$("rows").addEventListener("click", async e => {
+  const c = e.target.closest(".copy");
+  if (c){
+    e.stopPropagation();
+    try { await navigator.clipboard.writeText(c.dataset.copy); } catch (_) {
+      const t = document.createElement("textarea"); t.value = c.dataset.copy; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove();
+    }
+    c.textContent = "Copied"; setTimeout(() => c.textContent = "Copy", 1200); return;
+  }
+  const d = e.target.closest("[data-draft]");
+  if (d){
+    e.stopPropagation(); d.textContent = "Writing…";
+    await act(d, async () => { const em = await api("/api/drafts", {domain:d.dataset.draft}); selE = em.id; location.hash = "#emails"; });
+    return;
+  }
+  if (e.target.closest("a")) return;
+  const tr = e.target.closest("tr.lead");
+  if (tr){ const k = tr.dataset.d; open.has(k) ? open.delete(k) : open.add(k); render(); }
+});
+$("rows").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("tr.lead")){ e.preventDefault(); e.target.click(); } });
+
+/* ---------------------------------------------------------------- emails */
+async function loadEmails(){
+  try { E = await api("/api/emails"); } catch (e) { return toast(e.message); }
+  setBadge("b-emails", E.drafts.length);
+  $("e-banner").hidden = G.connected;
+  $("e-banner").innerHTML = G.client_file ? `To send, first <a href="/oauth/start">connect Google</a> (use your test Gmail account).` : "To send, set up Gmail and Calendar first: see “Connect Gmail and Calendar” in the README.";
+  const all = E.drafts.concat(E.sent);
+  if (!all.find(x => x.id === selE)) selE = E.drafts[0] ? E.drafts[0].id : (E.sent[0] ? E.sent[0].id : null);
+  const item = x => `<button class="li ${x.id === selE ? "on" : ""}" data-e="${x.id}"><b>${esc(x.company || x.domain)}</b><small>${esc(EKIND[x.kind] || x.kind)} · ${esc(x.to_email)}</small>${x.flags.length ? `<small class="warn">${x.flags.length} thing${x.flags.length > 1 ? "s" : ""} to check</small>` : ""}</button>`;
+  $("e-list").innerHTML = E.drafts.length ? E.drafts.map(item).join("") : '<div class="mute">No drafts waiting. Open a Good fit on the Leads tab and press Write email.</div>';
+  $("e-sent").innerHTML = E.sent.length ? E.sent.map(item).join("") : '<div class="mute">Nothing sent yet.</div>';
+  editor(all.find(x => x.id === selE));
+}
+function editor(x){
+  const ed = $("e-editor");
+  if (!x){ ed.innerHTML = '<div class="empty">Nothing to show yet.</div>'; return; }
+  const draft = x.status === "draft";
+  ed.innerHTML = `<div class="row" style="margin:0;justify-content:space-between"><h2>${esc(EKIND[x.kind] || x.kind)} to ${esc(x.company || x.domain)}</h2>
+      <span class="pill p-acc">${draft ? (x.method === "ai" ? "Written by AI" : "Written from a template") : "Sent " + esc((x.sent_at || "").slice(0, 10))}</span></div>
+    <label class="field">To<input id="e-to" type="email" value="${esc(x.demo_to || x.to_email)}" disabled></label>
+    <p class="notes" style="margin-top:4px">${draft && x.to_email !== x.demo_to ? `Real contact found: <b>${esc(x.to_name || "")}</b> ${esc(x.to_email)}. For the demo, every email goes to the demo inbox.` : "Demo inbox (hard-coded)."}</p>
+    <label class="field">Subject<input id="e-subj" value="${esc(x.subject)}" ${draft ? "" : "disabled"}></label>
+    <label class="field">Message<textarea id="e-body" ${draft ? "" : "disabled"}>${esc(x.body)}</textarea></label>
+    <ul class="flags" id="e-flags">${x.flags.map(f => `<li>${esc(f)}</li>`).join("")}</ul>
+    ${x.rules_used.length ? `<p class="notes">Rules applied: ${x.rules_used.map(esc).join(" · ")}</p>` : ""}
+    ${x.slots && x.slots.length ? `<p class="notes">Every time offered here was checked against your calendar and the meeting rules.</p>` : ""}
+    ${draft ? `<div class="row"><button class="primary" id="e-send" ${G.connected ? "" : "disabled"}>Approve &amp; send</button><button id="e-save">Save</button>
+      ${x.kind === "first" ? '<button id="e-rewrite">Write again</button>' : ""}<span style="flex:1"></span>
+      ${x.kind === "first" ? '<button class="danger" id="e-reject">Reject</button>' : '<button class="danger" id="e-discard">Discard</button>'}</div>
+      <p class="notes">When you send, the agent compares your version with its draft and learns from what you changed.</p>` : ""}`;
+  if (!draft) return;
+  const vals = () => ({to_email:$("e-to").value, subject:$("e-subj").value, body:$("e-body").value});
+  $("e-save").onclick = e => act(e.target, async () => { await api(`/api/emails/${x.id}`, vals()); toast("Saved."); loadEmails(); });
+  $("e-send").onclick = e => {
+    const v = vals();
+    if (!confirm(`Send this email now?\n\nTo: ${v.to_email}\nSubject: ${v.subject}\n\nIt goes out from your Gmail and can't be unsent.`)) return;
+    act(e.target, async () => {
+      const r = await api(`/api/emails/${x.id}/send`, v);
+      toast(r.learned && r.learned.length ? "Sent. New rule learned: " + r.learned.join(" ") : "Sent.");
+      selE = null; loadEmails(); badges();
+    });
+  };
+  const rw = $("e-rewrite");
+  if (rw) rw.onclick = e => { if (x.edited && !confirm("Write the draft again? Your changes to this one will be lost.")) return; act(e.target, async () => { await api(`/api/emails/${x.id}/rewrite`, {}); loadEmails(); }); };
+  const dz = $("e-discard");
+  if (dz) dz.onclick = e => { if (confirm("Discard this draft?")) act(e.target, async () => { await api(`/api/emails/${x.id}/discard`, {}); selE = null; loadEmails(); badges(); }); };
+  const rj = $("e-reject");
+  if (rj) rj.onclick = e => { const why = prompt("Reject this draft. Why? (This teaches the agent.)", ""); if (why === null) return;
+    act(e.target, async () => { await api(`/api/emails/${x.id}/reject`, {why}); toast("Rejected. Kept as a correction for future drafts."); selE = null; loadEmails(); badges(); }); };
+}
+$("v-emails").addEventListener("click", e => { const b = e.target.closest("[data-e]"); if (b){ selE = Number(b.dataset.e); loadEmails(); } });
+
+/* ---------------------------------------------------------------- replies */
+async function loadReplies(){
+  try { R = await api("/api/replies"); } catch (e) { return toast(e.message); }
+  const lc = R.last_check;
+  $("r-last").textContent = !G.connected ? "Connect Google to read replies." : lc.error ? lc.error : lc.at ? `Last checked ${new Date(lc.at).toLocaleTimeString()} · checks again every few minutes while this runs.` : "Checks automatically every few minutes while this runs.";
+  $("r-check").disabled = !G.connected;
+  const lab = Object.entries(R.labels).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+  $("r-list").innerHTML = R.replies.length ? R.replies.map(r => {
+    let actions = "";
+    if (!r.handled){
+      if (r.label === "interested" && r.proposed && !r.proposed.problems.length) actions += `<a class="pill p-acc" href="#meetings">They asked for ${esc(r.proposed.label)}: book it on Meetings</a>`;
+      else if (r.label === "interested" && r.proposed) actions += `<button class="primary" data-ra="alt" data-id="${r.id}" data-start="${esc(r.proposed.start)}">Suggest other times</button>`;
+      else if (r.label === "interested") actions += `<button class="primary" data-ra="offer_times" data-id="${r.id}">Offer meeting times</button>`;
+      actions += `<button data-ra="done" data-id="${r.id}">Mark as done</button>`;
+    }
+    actions += `<select data-relabel="${r.id}" aria-label="Change label"><option value="">Wrong label? Change it</option>${lab}</select>`;
+    return `<div class="card rcard"><div class="top"><div><b>${esc(r.company || r.domain)}</b> <span class="mute">${esc(r.from_email)} · ${esc((r.received_at || "").slice(0, 10))}</span></div>
+      <div><span class="pill p-acc">${esc(r.label_text)}</span> ${r.needs_human && !r.handled ? '<span class="pill need">Needs you</span>' : ""} ${r.handled ? '<span class="pill p-not_fit">Done</span>' : ""}</div></div>
+      <dl class="kv"><dt>What it understood</dt><dd>${esc(r.summary)}</dd><dt>Next step</dt><dd>${esc(r.action)}</dd>
+      ${r.proposed ? `<dt>Time they asked for</dt><dd>${esc(r.proposed.label)}${r.proposed.problems.length ? ` <span class="warn">— can't book: ${esc(r.proposed.problems.join(" "))}</span>` : ' <span class="ok">— free and allowed</span>'}</dd>` : ""}</dl>
+      <div class="msg">${esc(r.body)}</div><div class="row">${actions}</div></div>`;
+  }).join("") : `<div class="card empty">No replies yet.</div>`;
+  $("f-list").innerHTML = R.follow_ups.length ? `<table><tbody>${R.follow_ups.map(f => `<tr><td><b>${esc(f.name || f.domain)}</b><div class="dom">${esc(f.domain)}</div></td><td>${esc(f.text)}</td>
+    <td style="text-align:right">${f.state === "due" ? `<button class="primary" data-fu="${esc(f.domain)}">Write follow-up</button>` : ""}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">Nobody is waiting on a follow-up.</div>';
+}
+$("r-check").onclick = e => act(e.target, async () => { const r = await api("/api/replies/check", {}); toast(r.new ? `${r.new} new repl${r.new > 1 ? "ies" : "y"}.` : "No new replies."); loadReplies(); badges(); loadLeads(); });
+$("v-replies").addEventListener("click", e => {
+  const b = e.target.closest("[data-ra]");
+  if (b) return act(b, async () => {
+    if (b.dataset.ra === "alt"){ const em = await api("/api/meetings/alternatives", {reply_id:Number(b.dataset.id), start:b.dataset.start}); selE = em.id; location.hash = "#emails"; return; }
+    const r = await api(`/api/replies/${b.dataset.id}`, {action:b.dataset.ra});
+    if (r.email){ selE = r.email.id; location.hash = "#emails"; } else { loadReplies(); badges(); }
+  });
+  const f = e.target.closest("[data-fu]");
+  if (f) act(f, async () => { const em = await api("/api/followups", {domain:f.dataset.fu}); selE = em.id; location.hash = "#emails"; });
+});
+$("v-replies").addEventListener("change", e => {
+  const s = e.target.closest("[data-relabel]");
+  if (s && s.value) act(s, async () => { await api(`/api/replies/${s.dataset.relabel}`, {action:"relabel", label:s.value}); loadReplies(); badges(); loadLeads(); });
+});
+
+/* ---------------------------------------------------------------- meetings */
+async function loadMeetings(){
+  try { M = await api("/api/meetings"); } catch (e) { return toast(e.message); }
+  setBadge("b-meetings", M.waiting.length);
+  $("m-rules").innerHTML = M.rules.map(r => `<li>${esc(r)}</li>`).join("");
+  $("m-upcoming").innerHTML = M.upcoming.length ? M.upcoming.map(m => `<div class="rule"><p><b>${esc(m.company || m.domain)}</b><br><span class="mute">${esc(m.label)}</span></p>${safeUrl(m.link) ? `<a href="${esc(m.link)}" target="_blank" rel="noopener">Open ↗</a>` : ""}</div>`).join("") : '<div class="mute">No intro calls booked yet.</div>';
+  $("m-waiting").innerHTML = M.waiting.length ? M.waiting.map(w => {
+    const opts = w.offered.map(o => `<label class="slot"><input type="radio" name="s-${esc(w.domain)}" value="${esc(o.start)}" ${o.problems.length ? "disabled" : ""}> ${esc(o.label)} ${o.problems.length ? `<span class="warn">(${esc(o.problems[0])})</span>` : ""}</label>`).join("");
+    return `<div class="card pad" data-w="${esc(w.domain)}"><h2>${esc(w.name || w.domain)}</h2><p class="notes">${esc(w.contact)} · ${esc(w.email)} · ${w.stage === "times_offered" ? "times offered, waiting for their answer" : "interested, no times offered yet"}</p>
+      ${w.offered.length ? `<p class="lbl">Times you offered</p><div class="slots">${opts}</div>` : `<div class="row">${w.reply_id ? `<button class="primary" data-offer="${w.reply_id}">Offer meeting times</button>` : ""}</div>`}
+      <p class="lbl">Or a different time they asked for</p>
+      <div class="row" style="margin-top:0"><input type="date" class="w-date" aria-label="Date"><input type="time" class="w-time" step="900" aria-label="Time (IST)"><button data-wcheck>Check</button></div>
+      <div class="w-res notes"></div>
+      <label class="slot" style="margin-top:12px"><input type="checkbox" class="w-agreed"> They have agreed to the time I selected</label>
+      <div class="row"><button class="primary" data-book ${G.connected ? "" : "disabled"}>Book and send the invite</button></div></div>`;
+  }).join("") : '<div class="card empty">Nobody is waiting for a meeting. Interested replies show up here.</div>';
+  if (!$("m-date").value){ const d = new Date(Date.now() + 86400000); $("m-date").value = d.toISOString().slice(0, 10); }
+}
+$("m-check").onclick = e => act(e.target, async () => {
+  const r = await api("/api/meetings/check", {date:$("m-date").value, time:$("m-time").value});
+  $("m-result").innerHTML = r.problems.length ? `<span class="warn">${esc(r.label)} can't be booked: ${esc(r.problems.join(" "))}</span><br>Nearest free: ${r.alternatives.map(a => esc(a.label)).join(" · ") || "none this week"}` : `<span class="ok">${esc(r.label)} is free and follows every rule.</span>`;
+});
+$("v-meetings").addEventListener("click", e => {
+  const card = e.target.closest("[data-w]");
+  const off = e.target.closest("[data-offer]");
+  if (off) return act(off, async () => { const r = await api(`/api/replies/${off.dataset.offer}`, {action:"offer_times"}); selE = r.email.id; location.hash = "#emails"; });
+  if (!card) return;
+  if (e.target.closest("[data-wcheck]")) return act(e.target, async () => {
+    const r = await api("/api/meetings/check", {date:card.querySelector(".w-date").value, time:card.querySelector(".w-time").value});
+    card.dataset.custom = r.problems.length ? "" : r.start;
+    card.querySelectorAll("input[type=radio]").forEach(x => x.checked = false);
+    card.querySelector(".w-res").innerHTML = r.problems.length ? `<span class="warn">Can't book: ${esc(r.problems.join(" "))}</span> Nearest free: ${r.alternatives.map(a => esc(a.label)).join(" · ")}` : `<span class="ok">${esc(r.label)} is free and allowed. It is selected.</span>`;
+  });
+  if (e.target.closest("[data-book]")) {
+    const picked = card.querySelector("input[type=radio]:checked");
+    const start = picked ? picked.value : card.dataset.custom;
+    if (!start) return toast("Pick one of the offered times, or check a time they asked for.");
+    if (!card.querySelector(".w-agreed").checked) return toast("Tick the box once they have agreed to this exact time.");
+    act(e.target, async () => { const r = await api("/api/meetings/book", {domain:card.dataset.w, start, agreed:true}); toast(r.already ? "Already booked: nothing new was created." : "Booked. The invite is on its way."); loadMeetings(); badges(); loadLeads(); });
+  }
+});
+$("v-meetings").addEventListener("change", e => { const c = e.target.closest("[data-w]"); if (c && e.target.type === "radio") c.dataset.custom = ""; });
+
+/* ---------------------------------------------------------------- reply agent */
+const STATUS_WORD = {sent:"sent", free:"free", busy:"busy", not_allowed:"not allowed", slots:"slots found", booked:"booked", already_booked:"already booked",
+  refused:"refused", logged:"logged", escalated:"handed to you", done:"done", failed:"failed", skipped:"skipped", no_calendar_access:"no calendar access"};
+async function loadAgent(){
+  let A; try { A = await api("/api/agent"); } catch (e) { return toast(e.message); }
+  $("a-toggle").textContent = A.enabled ? "Pause the agent" : "Turn the agent on";
+  $("a-toggle").onclick = e => act(e.target, async () => { await api("/api/agent", {enabled: !A.enabled}); loadAgent(); });
+  $("a-explain").innerHTML = `${A.enabled ? "On" : "Paused"}. Checks Gmail every ${A.every_seconds} seconds, reads each reply with its thread, picks the next tool, and answers in the same thread. Every email goes to <b>${esc(A.recipient)}</b>. At most ${A.max_steps} tool calls per reply and ${A.max_rounds} rounds of times, then it hands over to you.`
+    + (A.last && A.last.at ? ` Last check ${new Date(A.last.at).toLocaleTimeString()}${A.last.error ? ' · <span class="warn">' + esc(A.last.error) + '</span>' : ""}.` : "");
+  const fld = (k, v) => `<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? (v.length ? v.map(t => t.slice(0, 16).replace("T", " ")).join(", ") : "—") : String(v))}</dd>`;
+  $("a-list").innerHTML = A.conversations.length ? A.conversations.map(c => `<div class="card rcard"><div class="top"><b>${esc(c.company)}</b>
+      ${c.state.meeting_status === "confirmed" ? '<span class="pill p-fit">Meeting booked</span>' : c.state.escalated ? '<span class="pill need">Handed to you</span>' : '<span class="pill p-acc">In conversation</span>'}</div>
+      <p class="lbl">State object</p><dl class="kv">${["reply_status","calendar_checked","times_proposed","reply_round","meeting_status","crm_logged"].map(k => fld(k, c.state[k])).join("")}</dl>
+      <p class="lbl">What it did</p><ol style="margin:4px 0 0;padding-left:20px;font-size:14px">${c.steps.map(s => `<li><b>${esc(s.tool)}</b> → ${esc(STATUS_WORD[s.result.status] || s.result.status || "")}
+        <span class="mute">· ${esc(s.reason)}${s.result.reasons ? " · " + esc(s.result.reasons.join(" ")) : ""}${s.result.error ? " · " + esc(s.result.error) : ""}</span></li>`).join("")}</ol></div>`).join("")
+    : '<div class="card empty">No replies yet. Once a first email is sent, replies are answered here within seconds.</div>';
+  $("a-tools").innerHTML = Object.entries(A.tools).map(([n, t]) => `<div class="rule"><p><b>${esc(n)}</b> ${esc(t.args)}<br><span class="mute">What it does:</span> ${esc(t.does)}<br><span class="mute">Use when:</span> ${esc(t.use_when)}<br><span class="mute">Don't use:</span> ${esc(t.not_when)}<br><span class="mute">Returns:</span> ${esc(t.returns)}</p></div>`).join("")
+    + `<p class="lbl">Retry table</p><table><thead><tr><th>Tool</th><th>Retries</th><th>Then</th></tr></thead><tbody>${Object.entries(A.retry).map(([n, r]) => `<tr><td>${esc(n)}</td><td>${r.retries} (temporary errors)</td><td>${esc(r.then)}${r.permanent ? "; permanent error: " + esc(r.permanent) : ""}</td></tr>`).join("")}</tbody></table>`;
+}
+$("a-check").onclick = e => act(e.target, async () => { const r = await api("/api/agent/check", {}); toast(r.new ? `${r.new} new repl${r.new > 1 ? "ies" : "y"} handled.` : "No new replies."); loadAgent(); badges(); });
+async function loadCrm(){
+  let rows; try { rows = await api("/api/crm"); } catch (e) { return toast(e.message); }
+  $("crm-rows").innerHTML = rows.map(r => `<tr><td class="date">${esc((r.created_at || "").replace("T", " ").slice(0, 16))}</td><td><b>${esc(r.company || r.domain)}</b></td><td>${esc(r.action)}</td><td class="mute">${esc(r.note)}</td></tr>`).join("");
+  $("crm-empty").style.display = rows.length ? "none" : "block";
+}
+
+/* ---------------------------------------------------------------- learning */
+async function loadLearned(){
+  try { L = await api("/api/learning"); } catch (e) { return toast(e.message); }
+  $("l-banner").hidden = L.ai;
+  $("l-banner").textContent = "No Gemini key yet: drafts come from a fixed template, so these rules only shape drafts once you add GEMINI_API_KEY to .env. They are still learned and kept.";
+  $("l-explain").textContent = `When you make the same kind of edit ${L.repeats} times, it becomes a rule that every new draft follows. You can switch any rule off, reword it or delete it.`;
+  $("l-rules").innerHTML = L.rules.length ? L.rules.map(r => {
+    const pending = r.source === "learned_pending";
+    const tag = r.source === "you" ? "Your rule" : pending ? `Seen ${r.count} of ${L.repeats} times` : `Learned from ${r.count} edits`;
+    return `<div class="rule ${r.active ? "" : "off"}" data-r="${r.id}"><p>${esc(r.text)}<br><span class="mute">${esc(tag)}</span></p>
+      <div class="row" style="margin:0"><button data-rt>${r.active ? "Turn off" : "Turn on"}</button><button data-re>Edit</button><button class="danger" data-rd>Delete</button></div></div>`;
+  }).join("") : '<p class="mute">Nothing learned yet. Send a few edited drafts and the patterns show up here.</p>';
+  $("l-phrases").innerHTML = L.phrases.map(p => `<span class="chip">${esc(p)}${L.own_phrases.includes(p) ? `<button data-pd="${esc(p)}" aria-label="Remove ${esc(p)}">×</button>` : ""}</span>`).join("");
+  try {
+    const S = await api("/api/scores");
+    $("l-scores").innerHTML = `<p class="notes" style="margin-top:0">0 = sent as drafted, 100 = rejected. Lower is better. One number per contact role per week, shown once it has ${S.min_n} reviews; flagged above ${S.flag_above}.</p>`
+      + (S.rows.length ? `<table><thead><tr><th>Week</th><th>Contact role</th><th>Reviews</th><th>Score</th></tr></thead><tbody>${S.rows.map(r => `<tr><td>${esc(r.week)}</td><td>${esc(r.segment)}</td><td>${r.n} (${r.edited} edited, ${r.rejected} rejected)</td>
+        <td>${r.score == null ? '<span class="mute">needs ' + S.min_n + '</span>' : `<b class="${r.flag ? "warn" : "ok"}">${r.score}</b>${r.flag ? ' <span class="warn">above ' + S.flag_above + '</span>' : ""}`}</td></tr>`).join("")}</tbody></table>` : '<p class="mute">No reviewed drafts yet.</p>');
+  } catch (_) {}
+  $("l-edits").innerHTML = L.edits.length ? L.edits.map(d => `<div class="card rcard"><div class="top"><b>${esc(d.company || "")}</b><span class="mute">${esc((d.created_at || "").slice(0, 10))} · ${esc(d.review)} · score ${d.score == null ? "—" : d.score}</span></div>
+    <p class="notes">${d.review === "rejected" ? "Rejected" + (d.context && d.context.why ? ": " + esc(d.context.why) : "") : d.labels.length ? esc(d.labels.join(" · ")) : d.review === "untouched" ? "Sent as drafted" : "Small wording changes"}${d.context && d.context.segment ? " · " + esc(d.context.segment) : ""}</p>
+    <details><summary>Show the draft and what you sent</summary><div class="pair"><div><p class="lbl">Draft</p><pre>${esc(d.before)}</pre></div><div><p class="lbl">You sent</p><pre>${esc(d.after)}</pre></div></div></details></div>`).join("") : '<div class="card empty">No edits yet.</div>';
+}
+$("v-learned").addEventListener("click", e => {
+  const row = e.target.closest("[data-r]");
+  if (row){
+    const id = row.dataset.r, r = L.rules.find(x => String(x.id) === id);
+    if (e.target.closest("[data-rt]")) return act(e.target, async () => { await api(`/api/rules/${id}`, {active:!r.active}); loadLearned(); });
+    if (e.target.closest("[data-re]")){ const t = prompt("Reword this rule:", r.text); if (t && t.trim()) act(e.target, async () => { await api(`/api/rules/${id}`, {text:t.trim()}); loadLearned(); }); return; }
+    if (e.target.closest("[data-rd]") && confirm("Delete this rule?")) return act(e.target, async () => { await api(`/api/rules/${id}/delete`, {}); loadLearned(); });
+  }
+  const pd = e.target.closest("[data-pd]");
+  if (pd) act(pd, async () => { await api("/api/phrases/delete", {text:pd.dataset.pd}); loadLearned(); });
+});
+$("l-add").onclick = e => act(e.target, async () => { await api("/api/rules", {text:$("l-new").value}); $("l-new").value = ""; loadLearned(); });
+$("l-padd").onclick = e => act(e.target, async () => { await api("/api/phrases", {text:$("l-phrase").value}); $("l-phrase").value = ""; loadLearned(); });
+
+/* ---------------------------------------------------------------- start */
+(async () => { await loadGoogle(); show(); badges(); startPolling(); setInterval(badges, 30000); })();
+}
+</script>
+</body>
+</html>
