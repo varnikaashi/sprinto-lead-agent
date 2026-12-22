@@ -12,6 +12,8 @@ product_facts:
   - It connects to a company's cloud, HR and engineering tools and collects audit evidence automatically.
   - It monitors controls continuously and flags gaps before the auditor finds them.
   - It helps teams answer customer security reviews and questionnaires faster.
+  - It is built for fast-growing SaaS and tech companies, from early-stage startups to mid-sized teams.
+  - Because evidence collection is automated, teams usually get audit-ready in weeks rather than months.
 
 drafting:
   max_words: 130                  # first emails longer than this are flagged
@@ -30,7 +32,7 @@ follow_up:
 
 replies:
   check_every_minutes: 10         # (local use) while the dashboard is running and Google is connected
-  check_every_seconds: 10         # the reply agent checks Gmail this often
+  check_every_seconds: 5          # the reply agent checks Gmail this often
   min_confidence: 0.7             # less sure than this goes to you
 
 scheduling:

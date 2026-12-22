@@ -209,6 +209,12 @@ disqualifiers:
       - '\bGRC (?:platform|software)\b'
 
 # Rubric 3: who to email, best first. Title patterns use word boundaries, so "Director" never matches "CTO".
+# ICP size (Session 5): 50-200 people, with soft edges. Inside the soft zone = accepted with a note;
+# beyond it = rejected. Unknown size never rejects on its own.
+size:
+  band: [50, 200]
+  soft: [35, 260]
+
 poc_rules:
   early_stage_max_people: 50    # under this headcount, skip security titles and go to the CTO or founder
   early_stage_order: [3, 4, 1, 2]
