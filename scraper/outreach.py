@@ -260,6 +260,20 @@ def template_follow_up(lead: dict, settings: dict, first: dict, n: int) -> tuple
     return subj, "\n\n".join([greeting(lead), *middle, signature(settings)])
 
 
+def _poc_lines(lead: dict) -> list[str]:
+    from .profile import poc_research
+    p = poc_research(lead)
+    out = []
+    if lead.get("description"):
+        out.append(f"What the company does (from its website): {lead['description']}" + (f" [{lead['category']}]" if lead.get("category") else ""))
+    if p["cares"]:
+        out.append(f"What someone in this role usually cares about (inferred from the role, not known about this person): {p['cares']} "
+                   "Connect the email to this, without claiming to know them personally.")
+    if p["recent"]:
+        out.append(f"Recent update about the company ({p['recent']['source']}): {p['recent']['text']}")
+    return out
+
+
 def _prompt_first(lead: dict, settings: dict, rules: list[str], avoid: list[str], examples: list[dict]) -> str:
     company = lead.get("name") or lead["domain"]
     s = settings["sender"]
@@ -268,12 +282,14 @@ def _prompt_first(lead: dict, settings: dict, rules: list[str], avoid: list[str]
         "",
         f"Recipient: {lead.get('contact_name') or '(no name: greet the team)'}, {lead.get('contact_title') or ''} at {company} ({lead['domain']}).",
         f"Sender: {s['name']}, {s.get('title', '')}. Sign off with the sender's name.",
+        *_poc_lines(lead),
         "",
         "What we verified on their website (use one of these as the opening observation; do not invent others):",
     ]
     lines += [f'- [{f["page"]}] "{f["quote"]}"' for f in facts_for(lead)] or ["- (nothing specific)"]
     lines += ["", "The only things you may say about Sprinto:"] + [f"- {x}" for x in settings["product_facts"]]
     lines += ["", "Rules (follow all of them):",
+              f"- Mention {company} by name in the body, in the first two sentences.",
               "- Plain text, no links, no bullet points, no exclamation marks.",
               f"- Under {settings['drafting']['max_words']} words in total.",
               f"- End by asking for a {settings['drafting']['call_length_minutes']}-minute call."]
@@ -339,3 +355,15 @@ def draft_follow_up(db: DB, settings: dict, lead: dict, first: dict, n: int, ask
 def times_email(lead: dict, settings: dict, slots_text: list[str], intro: str) -> str:
     return "\n\n".join([greeting(lead), intro, "\n".join(f"- {s}" for s in slots_text),
                         "Reply with the one that suits you, or suggest another time.", signature(settings)])
+
+
+def with_company_in_body(body: str, company: str, first_name: str = "") -> str:
+    """Every email names the company in the body (all demo emails land in one inbox; the prospect simulator
+    needs to know which company it is playing)."""
+    if not company or company.lower() in (body or "").lower():
+        return body
+    lines = (body or "").split("\n")
+    if lines and re.match(r"^\s*(hi|hello|hey|dear)\b.*,\s*$", lines[0], re.I):
+        lines[0] = lines[0].rstrip().rstrip(",") + f" at {company},"
+        return "\n".join(lines)
+    return f"Hi {first_name or 'there'} at {company},\n\n" + (body or "")

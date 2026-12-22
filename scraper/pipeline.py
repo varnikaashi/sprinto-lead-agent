@@ -4,7 +4,7 @@ from __future__ import annotations
 import threading
 
 from .config import EvidenceMap, Keys, load_map
-from .contacts import find_contact
+from .contacts import find_contact, size_check
 from .db import DB
 from .extract import site_emails
 from .llm import make_ask
@@ -82,10 +82,17 @@ class Pipeline:
         d = res.decision
         contact, others = None, []
         emails = site_emails(res.pages, res.domain)
+        size_note = ""
         if d.outcome == FIT:
             self._set(stage="Finding who to email")
-            contact, others = find_contact(self.em, self.fetcher, self.keys.hunter, res.domain, emails)
-        reason = why(self.em, d)
+            contact, others, headcount = find_contact(self.em, self.fetcher, self.keys.hunter, res.domain, emails)
+            verdict, size_note = size_check(self.em.raw, headcount)
+            if verdict == "reject":
+                d.outcome, d.reason_key = "not_fit", "wrong_size"
+                contact, others = None, []
+        reason = why(self.em, d) if d.reason_key != "wrong_size" else size_note
+        if size_note and d.outcome == FIT and not size_note.startswith("Size unknown"):
+            reason = reason.rstrip() + " " + size_note
         self.db.save(run_id, res, d.outcome, reason, contact, others, news, note=(news.note if news else ""),
                      bad_keys=set(self.em.disqualifiers))
         return {"domain": res.domain, "status": d.outcome, "reason": reason, "email": contact.email if contact else ""}

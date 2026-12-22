@@ -80,6 +80,12 @@ CREATE TABLE IF NOT EXISTS agent_steps (
   id INTEGER PRIMARY KEY, company_id INTEGER, reply_id INTEGER, step INTEGER, tool TEXT, args TEXT,
   result TEXT, reason TEXT, created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS suppression (
+  id INTEGER PRIMARY KEY, domain TEXT UNIQUE, email TEXT, reason TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS status_history (
+  id INTEGER PRIMARY KEY, company_id INTEGER, status TEXT, note TEXT, created_at TEXT
+);
 CREATE TABLE IF NOT EXISTS crm (
   id INTEGER PRIMARY KEY, company_id INTEGER, action TEXT, note TEXT, created_at TEXT
 );
@@ -164,7 +170,7 @@ class DB:
     def __init__(self, path: str | Path | None = None):
         """path: a SQLite file, ':memory:', or a postgres:// URL. Default: DATABASE_URL, else data/leads.db."""
         path = path or os.environ.get("DATABASE_URL") or DATA_DIR / "leads.db"
-        if os.environ.get("LEADS_TEST_PG"):        # test hook: run the test suite against a throwaway Postgres
+        if os.environ.get("LEADS_TEST_PG") and str(path) != ":memory:":   # test hook: tests run against a throwaway Postgres
             path = os.environ["LEADS_TEST_PG"]
             import psycopg2
             with psycopg2.connect(path) as c, c.cursor() as cur:
@@ -179,8 +185,11 @@ class DB:
                 path.parent.mkdir(parents=True, exist_ok=True)
             self.conn = sqlite3.connect(str(path), check_same_thread=False)
             self.conn.row_factory = sqlite3.Row
-        extra = {"companies": (("stage", "TEXT DEFAULT ''"), ("paused_until", "TEXT"), ("stage_at", "TEXT")),
-                 "edits": (("review", "TEXT DEFAULT 'edited'"), ("score", "INTEGER"), ("segment", "TEXT"), ("context", "TEXT"))}
+        extra = {"companies": (("stage", "TEXT DEFAULT ''"), ("paused_until", "TEXT"), ("stage_at", "TEXT"),
+                               ("description", "TEXT"), ("category", "TEXT")),
+                 "edits": (("review", "TEXT DEFAULT 'edited'"), ("score", "INTEGER"), ("segment", "TEXT"), ("context", "TEXT")),
+                 "replies": (("reason", "TEXT"), ("quote", "TEXT"), ("other_labels", "TEXT"), ("second_label", "TEXT"),
+                             ("second_method", "TEXT"), ("disagreement", "REAL"))}
         with self.lock:
             self.conn.executescript(SCHEMA)
             self.conn.executescript(OUTREACH_SCHEMA)
@@ -233,8 +242,10 @@ class DB:
     # ---------------------------------------------------------------- save one company
     def save(self, run_id: int, res, status: str, reason: str, contact=None, other_emails=(), news=None, note="", bad_keys=()):
         """res is a loop.CompanyResult. news is a sources.NewsItem or None."""
+        from .profile import describe, outcome_status
         t = now_iso()
         d = res.decision
+        description, category = describe(res.pages)
         with self.lock:
             c = self.conn
             row = c.execute("SELECT id, first_seen FROM companies WHERE domain=?", (res.domain,)).fetchone()
@@ -242,11 +253,14 @@ class DB:
                         reason_key=d.reason_key if d else "", reason=reason,
                         funding_round=(news.round if news else None), news_title=(news.title if news else None),
                         news_url=(news.link if news else None), note=note, method=res.method,
-                        last_checked=t, last_run_id=run_id)
+                        last_checked=t, last_run_id=run_id, description=description, category=category)
             if row:
                 cid = row["id"]
                 if not news:  # keep the news a company originally came from
                     for k in ("funding_round", "news_title", "news_url"):
+                        vals.pop(k)
+                for k in ("description", "category"):     # keep what an earlier check found if this one found nothing
+                    if not vals[k]:
                         vals.pop(k)
                 sets = ", ".join(f"{k}=?" for k in vals)
                 c.execute(f"UPDATE companies SET {sets} WHERE id=?", (*vals.values(), cid))
@@ -272,7 +286,39 @@ class DB:
             for e in other_emails:
                 c.execute("INSERT INTO contacts(company_id, run_id, email, source, chosen) VALUES (?,?,?, 'website', 0)", (cid, run_id, e))
             c.commit()
+        src = f"From funding news: {news.title}" if news else f"Website given: {res.website or res.domain}"
+        if not row:
+            self.add_status(cid, "Discovered", src, t)
+        self.add_status(cid, "Researching", f"{len(res.pages)} pages read", t)
+        self.add_status(cid, outcome_status(status), reason, t)
+        if status == "fit":
+            self.add_status(cid, "Contact Identified" if contact else "Contact Unavailable",
+                            (f"{contact.name or contact.email}, {contact.title or contact.source}" if contact else "Needs manual research"), t)
         return cid
+
+    # ---------------------------------------------------------------- suppression list (never email again)
+    def suppress(self, domain: str, email: str = "", reason: str = "") -> bool:
+        cur = self._x("INSERT OR IGNORE INTO suppression(domain, email, reason, created_at) VALUES (?,?,?,?)",
+                      (domain.lower(), email, reason[:300], now_iso()))
+        return cur.rowcount == 1
+
+    def suppressed(self, domain: str) -> dict | None:
+        rows = self._q("SELECT * FROM suppression WHERE domain=?", ((domain or "").lower(),))
+        return rows[0] if rows else None
+
+    def suppression_list(self) -> list[dict]:
+        return self._q("SELECT * FROM suppression ORDER BY id DESC")
+
+    # ---------------------------------------------------------------- the brief's prospect statuses, with history
+    def add_status(self, cid: int, status: str, note: str = "", at: str | None = None):
+        last = self._q("SELECT status FROM status_history WHERE company_id=? ORDER BY id DESC LIMIT 1", (cid,))
+        if last and last[0]["status"] == status:
+            return
+        self._x("INSERT INTO status_history(company_id, status, note, created_at) VALUES (?,?,?,?)",
+                (cid, status, (note or "")[:300], at or now_iso()))
+
+    def status_history(self, cid: int) -> list[dict]:
+        return self._q("SELECT status, note, created_at FROM status_history WHERE company_id=? ORDER BY id", (cid,))
 
     # ---------------------------------------------------------------- read for the dashboard
     def leads(self, run_id: int | None = None) -> list[dict]:
@@ -289,6 +335,9 @@ class DB:
                 "reason": c["reason"], "checked": (c["last_checked"] or "")[:10], "checked_at": c["last_checked"],
                 "email": chosen["email"] if chosen else "", "contact_name": (chosen or {}).get("name") or "",
                 "contact_title": (chosen or {}).get("title") or "", "contact_source": (chosen or {}).get("source") or "",
+                "contact_level": (chosen or {}).get("level"),
+                "description": c.get("description") or "", "category": c.get("category") or "",
+                "funding_round": c.get("funding_round") or "", "score": c.get("score"),
                 "confidence": (chosen or {}).get("confidence"), "verification": (chosen or {}).get("verification") or "",
                 "other_emails": [x["email"] for x in cts if not x["chosen"]],
                 "evidence": [{"key": e["key"], "bad": bool(e["bad"]), "quote": e["quote"], "url": e["url"]} for e in ev],
@@ -296,7 +345,9 @@ class DB:
                 "news": {"title": c["news_title"], "url": c["news_url"]} if c["news_title"] else None,
                 "note": c["note"] or "",
                 "stage": c.get("stage") or "", "paused_until": c.get("paused_until") or "",
+                "history": self.status_history(cid),
             })
+            out[-1]["prospect_status"] = out[-1]["history"][-1]["status"] if out[-1]["history"] else ""
         return out
 
     # ================================================================ outreach
@@ -308,7 +359,10 @@ class DB:
         return next((l for l in self.leads() if l["domain"] == domain), None)
 
     def set_stage(self, cid: int, stage: str, paused_until: str | None = None):
+        from .profile import FOR_STAGE
         self._x("UPDATE companies SET stage=?, paused_until=?, stage_at=? WHERE id=?", (stage, paused_until, now_iso(), cid))
+        if stage in FOR_STAGE:
+            self.add_status(cid, FOR_STAGE[stage], f"Out of office until {paused_until}" if stage == "paused" and paused_until else "")
 
     # ---------------------------------------------------------------- emails
     def add_email(self, **f) -> int:

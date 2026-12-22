@@ -50,7 +50,11 @@ class Outreach:
         return lead
 
     def _never_email(self, domain: str):
-        """Fixed rules: always enforced in code, never learned. Existing customers are never cold-emailed."""
+        """Fixed rules: always enforced in code, never learned. Existing customers are never cold-emailed,
+        and anyone who said no or asked to be removed is on the suppression list."""
+        sup = self.db.suppressed(domain)
+        if sup:
+            raise ActionError(f"{domain} is on the suppression list ({sup['reason']}). No more emails.")
         blocked = {d.strip().lower() for d in self.cfg.get("fixed_rules", {}).get("never_email_domains", []) or []}
         if domain.lower() in blocked or any(domain.lower().endswith("." + b) for b in blocked):
             raise ActionError(f"{domain} is on the never-email list (an existing customer). Fixed rule: no outreach.")
@@ -82,7 +86,10 @@ class Outreach:
                     return self._view(e)
                 raise ActionError("The first email to this company was already sent. Use follow-ups instead.")
         f = ow.draft_first(self.db, self.cfg, lead, self.ask())
+        f["subject"] = with_company(f.get("subject") or "", lead.get("name") or lead["domain"])
+        f["draft_subject"] = f["subject"]
         eid = self.db.add_email(company_id=company["id"], to_email=lead["email"], to_name=lead["contact_name"], **f)
+        self.db.add_status(company["id"], "Outreach Pending Approval", "Draft written; waiting for a person to approve it.")
         return self._view(self.db.email(eid))
 
     def draft_follow_up(self, domain: str) -> dict:
@@ -169,6 +176,11 @@ class Outreach:
         to = recipient()             # course rule: every email from this build goes to the demo inbox
         if not subject.strip() or not body.strip():
             raise ActionError("The email needs a subject and a message.")
+        c = self.db.company(cid=e["company_id"]) or {}
+        cname = c.get("name") or c.get("domain") or ""
+        if e["kind"] == "first":       # every email goes to one demo inbox: the company name tells them apart
+            subject = with_company(subject, cname)
+        body = ow.with_company_in_body(body, cname, (e.get("to_name") or "").split(" ")[0])
         self.db.update_email(eid, to_email=to.strip(), subject=subject, body=body)
         if not self.db.claim_email_for_sending(eid):
             raise ActionError("This email was already sent.")
@@ -323,3 +335,11 @@ class Outreach:
         return {"rules": self.db.rules(), "edits": [{**e, "labels": [ow.EDIT_LABELS[k] for k in e["signals"]]} for e in self.db.edits(30)],
                 "phrases": ow.avoid_list(self.db, self.cfg), "own_phrases": self.db.phrases(),
                 "repeats": self.cfg["learning"]["repeats_to_learn"], "ai": bool(self.ask())}
+
+
+def with_company(subject: str, company: str) -> str:
+    """Subject lines always name the company (all demo emails land in one inbox)."""
+    subject = subject.strip()
+    if not company or company.lower() in subject.lower():
+        return subject
+    return f"{company}: {subject}" if subject else company

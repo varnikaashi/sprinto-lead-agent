@@ -4,6 +4,7 @@ Every reply gets a label, a one-line summary, a recommended action and a "needs 
 answers a question itself: questions, unclear replies and anything it is not sure about go to you."""
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, datetime, timedelta, timezone
 
@@ -13,28 +14,38 @@ LABELS = {
     "interested": ("Interested", "Offer meeting times."),
     "not_interested": ("Not interested", "Stop emailing them."),
     "out_of_office": ("Out of office", "Pause follow-ups until they are back."),
-    "question": ("Asked a question", "Answer it yourself. The agent does not answer questions about Sprinto."),
+    "question": ("Needs more info", "The agent answers from the product facts and offers times."),
+    "hesitant": ("Hesitant", "The agent answers the doubt and offers a short call."),
     "wrong_person": ("Pointed to someone else", "Check who they suggested and decide whether to write to them."),
-    "ambiguous": ("Unclear", "Read it and decide what to do."),
+    "ambiguous": ("Ambiguous", "A person decides. The agent sent a short holding reply and flagged it."),
 }
-STAGE_FOR = {"interested": "interested", "not_interested": "not_interested", "out_of_office": "paused",
+STAGE_FOR = {"interested": "interested", "not_interested": "not_interested", "out_of_office": "paused", "hesitant": "hesitant",
              "question": "needs_you", "wrong_person": "needs_you", "ambiguous": "needs_you"}
 
 OOO = re.compile(r"\b(out of (the )?office|automatic reply|auto-?reply|autoreply|on (annual |parental |maternity |paternity )?leave|"
                  r"away (from|until)|on vacation|on holiday|limited access to (my )?e-?mail)\b", re.I)
-NO = re.compile(r"\b(not interested|no thanks|no, thanks|not (right )?now|not a priority|not for us|remove me|unsubscribe|"
+NO = re.compile(r"\b(not interested|no thanks|no, thanks|not (right )?now|not a priority|not for us|remove (me|us)|unsubscribe|"
+               r"not a (good |great )?fit|take (me|us) off|"
                 r"stop (emailing|contacting)|please don'?t (email|contact)|we('re| are) (all set|good)|"
                 r"already (use|using|have|work with|working with)|renewed with|signed with|went with)\b", re.I)
 WRONG = re.compile(r"\b(not the right person|wrong person|(you should|better to|please) (reach out to|contact|speak to|talk to|email)|"
                    r"looping in|cc'?ing|i'?ve copied)\b", re.I)
 YES = re.compile(r"\b(interested|happy to (chat|talk|connect|meet|jump)|let'?s (talk|chat|connect|meet|do it|set)|"
                  r"sounds (good|great|interesting)|sure|works for me|send (me |over )?(some )?(times|slots|a link|an invite)|"
-                 r"when are you free|book (a |some )?time|set up a (call|meeting|time)|open to (a )?(call|chat))\b", re.I)
+                 r"when are you free|book (a |some )?time|set up a (call|meeting|time)|open to (a )?(call|chat)|"
+                 r"what (times?|slots?|days?) (work|suit)|^\s*yes\b)\b", re.I)
 ONE_YES = {"yes", "yes!", "yes please", "sure", "ok", "okay", "yep", "yeah", "sounds good", "sure thing", "why not", "go ahead"}
 ONE_NO = {"no", "nope", "no thanks", "no thank you", "not interested", "pass"}
 ONE_MAYBE = {"maybe", "perhaps", "possibly", "not sure", "later", "maybe later"}
-SCHED = re.compile(r"\b(times?|slots?|when|available|availability|free|calendar|call|meet(ing)?|schedule|works?|"
-                   r"monday|tuesday|wednesday|thursday|friday|tomorrow|next week|am|pm|\d{1,2}(:\d\d)?)\b", re.I)
+DOUBT = re.compile(r"\b(looked at (a few|some|other)|other tools|already (looked|evaluating)|how (is|are) (this|you|it) different|"
+                   r"not sure|unsure|not convinced|too (early|expensive|small)|budget|is it worth|why (should|would) we|"
+                   r"what makes you|compared to|vs\.?|versus|skeptical|sceptical|hesitant)\b", re.I)
+DEFER = re.compile(r"\b(maybe|perhaps|next (quarter|year|month)|later (this|next) (year|quarter|month)|"
+                   r"circle back|revisit|let'?s see|we'?ll see|in a few (weeks|months)|after (q[1-4]|the holidays|the new year)|"
+                   r"down the (line|road)|some ?time later)\b", re.I)
+SCALE = {"interested": 0.0, "question": 0.33, "hesitant": 0.67, "not_interested": 1.0, "ambiguous": 0.5, "wrong_person": 0.5}
+SCHED = re.compile(r"\b(times?|slots?|when|available|availability|calendar|call|meet(ing)?|schedule|"
+                   r"monday|tuesday|wednesday|thursday|friday|tomorrow|next week|\d{1,2}(:\d\d)?\s?(am|pm)|\d{1,2}:\d\d)\b", re.I)
 
 
 def real_questions(body: str) -> list[str]:
@@ -86,18 +97,73 @@ def rule_classify(body: str, subject: str, previous_ours: str, automatic: bool, 
     elif short in ONE_NO:
         r.update(label="not_interested", confidence=0.85, summary=f'Replied "{body.strip()}".')
     elif short in ONE_MAYBE:
-        r.update(label="ambiguous", confidence=0.6, summary=f'Replied "{body.strip()}": not a clear yes or no.')
+        r.update(label="ambiguous", confidence=0.6, summary=f'Replied "{body.strip()}": not a clear yes or no. A person should decide.')
     elif NO.search(text):
         r.update(label="not_interested", confidence=0.8, summary="Said no or not now.")
+    elif DEFER.search(text) and not WHEN.search(body):
+        r.update(label="ambiguous", confidence=0.6, summary="Not a yes or a no: they are putting it off. A person should decide.")
     elif WRONG.search(text):
         r.update(label="wrong_person", confidence=0.75, summary="Pointed you to someone else.")
+    elif DOUBT.search(text):
+        r.update(label="hesitant", confidence=0.7, summary="Open, but unsure or comparing options.")
     elif real_questions(body):
-        r.update(label="question", confidence=0.75, summary="Asked a question.")
+        r.update(label="question", confidence=0.75, summary="Asked a question before deciding.")
     elif YES.search(text):
         r.update(label="interested", confidence=0.8, summary="Sounds open to a call.")
+    elif WHEN.search(body):
+        r.update(label="interested", confidence=0.7, summary="Suggested a time for the call.")
     else:
         r.update(summary="Could not tell what they want.")
+    r["reason"] = r["summary"]
+    r["quote"] = _quote(body, r["label"])
+    r["other_labels"] = []
     return r
+
+
+WHEN = re.compile(r"\b(monday|tuesday|wednesday|thursday|friday|tomorrow|\d{1,2}(:\d\d)?\s?(am|pm)|\d{1,2}:\d\d)\b", re.I)
+PATTERN_FOR = {"out_of_office": OOO, "not_interested": NO, "wrong_person": WRONG, "hesitant": DOUBT, "interested": YES, "ambiguous": DEFER}
+
+
+def _quote(body: str, label: str) -> str:
+    """The sentence that decided the label (shown as 'exact words')."""
+    sentences = [x.strip() for x in re.split(r"(?<=[.?!])\s+|\n+", body or "") if x.strip() and not x.strip().startswith(">")]
+    rx = PATTERN_FOR.get(label)
+    if label == "question":
+        qs = real_questions(body)
+        if qs:
+            return qs[0][:200]
+    for x in sentences:
+        if rx and rx.search(x):
+            return x[:200]
+    return (sentences[0] if sentences else "")[:200]
+
+
+def disagreement(a: str, b: str) -> float:
+    """0 = the two readings agree, 1 = opposite (interested vs not interested)."""
+    if a == b:
+        return 0.0
+    if "out_of_office" in (a, b):
+        return 1.0
+    return round(abs(SCALE.get(a, 0.5) - SCALE.get(b, 0.5)), 2)
+
+
+def second_reading(thread: list[dict], msg: dict, ask=None) -> tuple[str, str]:
+    """An independent second reading of the same reply: a different, shorter prompt on a separate model.
+    Used only to measure how much the agent's label can be trusted (the disagreement score)."""
+    if ask:
+        try:
+            prev = next((m["body"] for m in reversed(thread) if m["mine"] and m["date"] <= msg["date"]), "")
+            out = ask("Classify a prospect's reply to a sales email about a compliance product. Choose exactly one: "
+                      "interested, question (wants more info before deciding), hesitant (doubtful, comparing, unsure), "
+                      "not_interested, out_of_office, wrong_person, ambiguous.\n\nOur email:\n" + prev[:1200] +
+                      "\n\nTheir reply:\n" + (msg["body"] or "")[:2000] + '\n\nJSON only: {"label": "..."}') or {}
+            if out.get("label") in LABELS:
+                return out["label"], "ai"
+        except Exception:
+            pass
+    received = datetime.fromtimestamp(msg["date"], timezone.utc).date()
+    prev = next((m["body"] for m in reversed(thread) if m["mine"] and m["date"] <= msg["date"]), "")
+    return rule_classify(msg["body"], msg["subject"], prev, msg.get("auto", False), received)["label"], "rules"
 
 
 def _ai_prompt(thread: list[dict], settings: dict) -> str:
@@ -106,15 +172,18 @@ def _ai_prompt(thread: list[dict], settings: dict) -> str:
              "- interested: wants a call or more info (a bare 'yes' to a question about a call counts)",
              "- not_interested: says no, not now, already uses something else, or asks to stop",
              "- out_of_office: automatic away message",
-             "- question: asks anything about Sprinto, pricing, features or security that needs an answer",
+             "- question: needs more info: asks about Sprinto, how it works, pricing or fit, without doubting it",
+             "- hesitant: open but unsure: compares with other tools, doubts the fit, says maybe, not now but not no",
              "- wrong_person: points to someone else",
-             "- ambiguous: anything else, or when unsure",
-             "Rules: if the message contains any question, use 'question' even if they also sound interested. "
-             "Never answer the question. If they propose a specific meeting time, give it as proposed_time in IST.",
+             "- ambiguous: neither yes nor no, e.g. putting it off ('maybe next quarter', 'let's see'), or unclear: a person decides",
+             "Rules: an interested reply that also asks a question is 'question'; a doubtful one with a question is 'hesitant'. "
+             "If they propose a specific meeting time, give it as proposed_time in IST.",
              "", "Thread, oldest first:"]
     for m in thread:
         lines.append(f"--- {'US (Sprinto)' if m['mine'] else 'PROSPECT'} ({datetime.fromtimestamp(m['date'], timezone.utc):%Y-%m-%d}):\n{m['body'][:2500]}")
-    lines += ["", 'Reply with JSON only: {"label": "...", "confidence": 0.0-1.0, "summary": "one plain sentence", '
+    lines += ["", 'Reply with JSON only: {"label": "...", "other_labels": ["labels you also considered"], "confidence": 0.0-1.0, '
+              '"summary": "one plain sentence", "reason": "why this label, one sentence", '
+              '"quote": "the exact words from their last message that decided it", '
               '"return_date": "YYYY-MM-DD" or null, "proposed_time": "YYYY-MM-DDTHH:MM" or null}']
     return "\n".join(lines)
 
@@ -130,9 +199,12 @@ def classify(thread: list[dict], msg: dict, settings: dict, ask=None) -> dict:
         try:
             out = ask(_ai_prompt([m for m in thread if m["date"] <= msg["date"]], settings)) or {}
             if out.get("label") in LABELS:
+                q = str(out.get("quote") or "").strip().strip('"')
                 r = {"label": out["label"], "confidence": float(out.get("confidence") or 0.5),
                      "summary": str(out.get("summary") or "")[:300], "return_date": out.get("return_date") or base["return_date"],
-                     "proposed_time": out.get("proposed_time")}
+                     "proposed_time": out.get("proposed_time"), "reason": str(out.get("reason") or out.get("summary") or "")[:300],
+                     "quote": q[:200] if q and q.lower()[:40] in (msg["body"] or "").lower() else base["quote"],
+                     "other_labels": [x for x in (out.get("other_labels") or []) if x in LABELS and x != out["label"]][:3]}
                 method = "ai"
         except Exception:
             pass
@@ -141,11 +213,11 @@ def classify(thread: list[dict], msg: dict, settings: dict, ask=None) -> dict:
         r = base
     if r["label"] in ("interested", "ambiguous") and real_questions(msg["body"]):
         r["label"] = "question"
-    need = r["label"] in ("question", "wrong_person", "ambiguous") or r["confidence"] < float(settings["replies"]["min_confidence"])
+    need = r["label"] in ("wrong_person", "ambiguous") or r["confidence"] < float(settings["replies"]["min_confidence"])
     label_text, action = LABELS[r["label"]]
     if r["label"] == "out_of_office" and r.get("return_date"):
         action = f"Pause follow-ups until {date.fromisoformat(r['return_date']) + timedelta(days=1):%a %d %b}."
-    if need and r["label"] not in ("question", "wrong_person", "ambiguous"):
+    if need and r["label"] not in ("wrong_person", "ambiguous"):
         action = f"Probably {label_text.lower()}, but not sure: please read it. " + action
     return {**r, "needs_human": need, "action": action, "method": method}
 
@@ -168,7 +240,8 @@ def check_replies(db: DB, google, settings: dict, ask=None) -> int:
                                from_email=m["from"], received_at=datetime.fromtimestamp(m["date"], timezone.utc).isoformat(),
                                subject=m["subject"], body=m["body"][:20000], label=c["label"], confidence=c["confidence"],
                                summary=c["summary"], action=c["action"], needs_human=int(c["needs_human"]),
-                               return_date=c.get("return_date"), proposed_time=c.get("proposed_time"), method=c["method"])
+                               return_date=c.get("return_date"), proposed_time=c.get("proposed_time"), method=c["method"],
+                               reason=c.get("reason", ""), quote=c.get("quote", ""), other_labels=json.dumps(c.get("other_labels") or []))
             if rid:
                 new += 1
                 apply_label(db, email["company_id"], c["label"], c.get("return_date"))
@@ -179,6 +252,9 @@ def apply_label(db: DB, company_id: int, label: str, return_date: str | None = N
     company = db.company(cid=company_id)
     if company and company.get("stage") == "booked":
         return                                   # a booked meeting is never undone by a later message
+    db.add_status(company_id, "Replied", LABELS.get(label, (label,))[0])
+    if label == "not_interested" and company:
+        db.suppress(company["domain"], "", "Said no / asked not to be contacted")
     paused = None
     if label == "out_of_office" and return_date:
         paused = (date.fromisoformat(return_date) + timedelta(days=1)).isoformat()
@@ -210,6 +286,7 @@ def follow_ups_due(db: DB, settings: dict, today: date | None = None) -> list[di
             else:
                 out.append({"company": c, "state": "waiting", "text": f"Last follow-up sent {waited} day(s) ago."})
         elif waited >= after:
+            db.add_status(c["id"], "Follow-up Due", f"No reply for {waited} days")
             out.append({"company": c, "state": "due", "n": n + 1, "text": f"No reply for {waited} days. Follow-up {n + 1} of {most} is due."})
         else:
             out.append({"company": c, "state": "waiting", "text": f"Emailed {waited} day(s) ago; follow-up in {after - waited} day(s)."})

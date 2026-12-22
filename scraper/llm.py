@@ -3,6 +3,8 @@ GEMINI_API_KEY is set, otherwise no AI (keyword rules and templates are used ins
 Every call asks for JSON back, at a low temperature, so the code can check every field."""
 from __future__ import annotations
 
+import os
+
 import json
 import re
 
@@ -52,3 +54,22 @@ def make_ask(keys: Keys):
     if keys.gemini:
         return lambda prompt: gemini_json(prompt, keys.gemini, keys.gemini_model)
     return None
+
+
+def make_second_ask(keys: Keys):
+    """The independent second reader for the disagreement score: a different, lighter model when there is one.
+    If that model can't be used, it falls back to the main model (still a different prompt)."""
+    if not keys.gemini:
+        return make_ask(keys)
+    second = os.environ.get("GEMINI_SECOND_MODEL", "").strip() or "gemini-2.5-flash-lite"
+    state = {"model": second}
+
+    def ask(prompt):
+        try:
+            return gemini_json(prompt, keys.gemini, state["model"])
+        except Exception:
+            if state["model"] == keys.gemini_model:
+                raise
+            state["model"] = keys.gemini_model
+            return gemini_json(prompt, keys.gemini, state["model"])
+    return ask

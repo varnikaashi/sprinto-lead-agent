@@ -78,5 +78,25 @@ def choose(em: EvidenceMap, people: list[Contact], site_emails: list[str], headc
 
 
 def find_contact(em: EvidenceMap, fetcher: Fetcher, hunter_key: str, domain: str, site_emails: list[str]):
+    """(chosen contact, other emails, headcount band as Hunter reports it)."""
     people, headcount = hunter_people(fetcher, hunter_key, domain)
-    return choose(em, people, site_emails, headcount)
+    chosen, others = choose(em, people, site_emails, headcount)
+    return chosen, others, headcount
+
+
+def size_check(raw: dict, headcount: str) -> tuple[str, str]:
+    """('ok' | 'soft' | 'reject' | 'unknown', note). headcount is a number or a band like '51-200' or '201-500'.
+    A band counts as inside when it overlaps the range; a soft-zone overlap is accepted with a note."""
+    import re
+    nums = [int(n) for n in re.findall(r"\d+", str(headcount or ""))]
+    cfg = (raw or {}).get("size") or {}
+    lo, hi = (cfg.get("band") or [50, 200])
+    slo, shi = (cfg.get("soft") or [35, 260])
+    if not nums:
+        return "unknown", "Size unknown: not used against the company."
+    a, b = min(nums), max(nums)
+    if b >= lo and a <= hi:
+        return "ok", f"Size {headcount} people: inside the {lo}-{hi} band."
+    if b >= slo and a <= shi:
+        return "soft", f"Size {headcount} people: just outside {lo}-{hi}, close enough to keep (soft edge)."
+    return "reject", f"Size {headcount} people: far outside the {lo}-{hi} band."
