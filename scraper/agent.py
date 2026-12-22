@@ -297,15 +297,19 @@ class ReplyAgent:
         if label in ("not_interested", "out_of_office", "ambiguous"):   # fixed in code: a clear no or an auto-reply never
             # gets an email; an ambiguous reply gets a short holding reply and goes to a person (never forced into a label)
             return self._rules(st, company, latest, label, observations)
+        why = ""
         if self.ask:
             try:
                 out = self.ask(self._prompt(st, company, thread, observations)) or {}
                 if out.get("tool") in TOOLS:
                     return {"tool": out["tool"], "args": out.get("args") or {}, "reason": str(out.get("reason") or "")[:300],
                             "reply_status": out.get("reply_status")}
-            except Exception:
-                pass
-        return self._rules(st, company, latest, label, observations)
+                why = f"AI gave no valid tool ({str(out)[:80]}); used the fixed rules. "
+            except Exception as e:
+                why = f"AI unavailable ({type(e).__name__}: {str(e)[:80]}); used the fixed rules. "
+        d = self._rules(st, company, latest, label, observations)
+        d["reason"] = why + d.get("reason", "")
+        return d
 
     def _prompt(self, st, company, thread, observations) -> str:
         s = self.scheduler()
@@ -423,9 +427,9 @@ Reply with JSON only: {{"reason": "one short sentence", "reply_status": "interes
             label = label or classify(thread, latest, self.cfg, self.ask)["label"]
             st["reply_status"] = {"interested": "interested", "not_interested": "not_interested", "out_of_office": "out_of_office",
                                   "question": "needs_more_info", "hesitant": "hesitant"}.get(label, "unclear")
-            if st["escalated"] or st["meeting_status"] == "confirmed" and label != "question":
-                self.log(company["id"], reply_id, 0, "finish", {}, {"status": "skipped"},
-                         "Already handed to a person." if st["escalated"] else "Meeting already booked.")
+            if st["meeting_status"] == "confirmed" and label != "question":
+                # a flag for a person never stops the agent from scheduling: only a booked meeting ends the turn
+                self.log(company["id"], reply_id, 0, "finish", {}, {"status": "skipped"}, "Meeting already booked.")
                 self.save_state(company["id"], st)
                 return st
             obs = []

@@ -176,7 +176,8 @@ def _ai_prompt(thread: list[dict], settings: dict) -> str:
              "- hesitant: open but unsure: compares with other tools, doubts the fit, says maybe, not now but not no",
              "- wrong_person: points to someone else",
              "- ambiguous: neither yes nor no, e.g. putting it off ('maybe next quarter', 'let's see'), or unclear: a person decides",
-             "Rules: an interested reply that also asks a question is 'question'; a doubtful one with a question is 'hesitant'. "
+             "Rules: asking which times work, or proposing a time, is 'interested' (that is scheduling, not a question). "
+             "An interested reply that also asks about Sprinto itself is 'question'; a doubtful one with a question is 'hesitant'. "
              "If they propose a specific meeting time, give it as proposed_time in IST.",
              "", "Thread, oldest first:"]
     for m in thread:
@@ -213,6 +214,8 @@ def classify(thread: list[dict], msg: dict, settings: dict, ask=None) -> dict:
         r = base
     if r["label"] in ("interested", "ambiguous") and real_questions(msg["body"]):
         r["label"] = "question"
+    if r["label"] == "question" and not real_questions(msg["body"]):
+        r["label"] = "interested"           # its only questions are about times: that is a yes to a call
     need = r["label"] in ("wrong_person", "ambiguous") or r["confidence"] < float(settings["replies"]["min_confidence"])
     label_text, action = LABELS[r["label"]]
     if r["label"] == "out_of_office" and r.get("return_date"):
