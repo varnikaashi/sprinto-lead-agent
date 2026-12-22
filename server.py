@@ -14,7 +14,9 @@ from urllib.parse import parse_qs, urlparse
 from scraper.agent import DEMO_RECIPIENT, MAX_ROUNDS, recipient, MAX_STEPS, RETRY, TOOLS, ReplyAgent
 from scraper.db import DB
 from scraper.google import DBStore, Google, GoogleError
-from scraper.llm import provider
+from scraper import live
+from scraper.evals import Evals
+from scraper.llm import make_second_ask, provider
 from scraper.pipeline import Pipeline
 from scraper.workflow import ActionError, Outreach
 
@@ -22,16 +24,21 @@ from scraper.workflow import ActionError, Outreach
 PORT = int(os.environ.get("PORT") or 8765)
 HOST = "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1"
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
-INDEX = Path(__file__).resolve().parent / "web" / "index.html"
+INDEX = Path(__file__).resolve().parent / "web" / "index.html"     # the full workbench (/classic)
+LIVE = Path(__file__).resolve().parent / "web" / "live.html"       # the live results page (/)
 
 
 def make_handler(pipe: Pipeline, out: Outreach, agent: ReplyAgent | None = None):
+    evals = Evals(out.db, agent, out.cfg) if agent else None
     """Routes: (method, path pattern) -> function(match, body, query) returning (status, json)."""
     def body_int(m):
         return int(m.group(1))
 
     routes = [
         ("GET", r"/api/state", lambda m, b, q: _state(pipe)),
+        ("GET", r"/api/live", lambda m, b, q: live.build(out, agent, pipe)),
+        ("POST", r"/api/evals", lambda m, b, q: evals.start() if evals else {"started": False}),
+        ("POST", r"/api/judgement", lambda m, b, q: _judgement(out.db, b)),
         ("GET", r"/api/leads", lambda m, b, q: pipe.db.leads()),
         ("POST", r"/api/run", lambda m, b, q: _run(pipe, b)),
         ("GET", r"/api/google", lambda m, b, q: {**out.google.status(), "gemini": bool(out.ask()), "ai": provider(out.keys),
@@ -86,7 +93,9 @@ def make_handler(pipe: Pipeline, out: Outreach, agent: ReplyAgent | None = None)
 
         def _dispatch(self, method: str):
             u = urlparse(self.path)
-            if method == "GET" and u.path in ("/", "/index.html"):
+            if method == "GET" and u.path in ("/", "/live"):
+                return self._send(200, LIVE.read_bytes(), "text/html; charset=utf-8")
+            if method == "GET" and u.path in ("/classic", "/index.html"):
                 return self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
             if method == "GET" and u.path == "/healthz":
                 return self._send(200, {"ok": True})
@@ -105,7 +114,7 @@ def make_handler(pipe: Pipeline, out: Outreach, agent: ReplyAgent | None = None)
                     out.google.finish_sign_in(q.get("code", [""])[0], q.get("state", [""])[0])
                 except GoogleError as e:
                     return self._send(400, _page(str(e)), "text/html; charset=utf-8")
-                return self._redirect("/#emails")
+                return self._redirect("/")
             body = {}
             if method == "POST":
                 origin = urlparse(self.headers.get("Origin") or "").netloc
@@ -140,6 +149,20 @@ def make_handler(pipe: Pipeline, out: Outreach, agent: ReplyAgent | None = None)
             self._dispatch("POST")
 
     return Handler
+
+
+def _judgement(db, b):
+    """Your own ICP call on a company, to measure how often the agent's scoring agrees with you."""
+    dom, call = str(b.get("domain", "")).strip().lower(), str(b.get("call", ""))
+    if not dom or call not in ("fit", "not_fit", ""):
+        raise _Reply(400, {"error": "domain and call (fit / not_fit) are needed."})
+    calls = db.kv_get("manual_calls") or {}
+    if call:
+        calls[dom] = call
+    else:
+        calls.pop(dom, None)
+    db.kv_set("manual_calls", calls)
+    return {"ok": True}
 
 
 def _admin(q, b):
@@ -225,7 +248,7 @@ def main():
     pipe = Pipeline(db)
     google = Google(store=DBStore(db), port=PORT)
     out = Outreach(db, pipe.keys, google=google)
-    agent = ReplyAgent(db, google, out.cfg, ask=out.ask())
+    agent = ReplyAgent(db, google, out.cfg, ask=out.ask(), ask2=make_second_ask(pipe.keys))
 
     def draft_fit(domain):          # every good fit gets a draft waiting for review
         out.draft(domain)
