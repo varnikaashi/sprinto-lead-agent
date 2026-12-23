@@ -22,12 +22,48 @@ def _json(text: str):
     return json.loads(m.group(1) if m else text)
 
 
+_RESOLVED: dict = {}        # retired model name -> the model actually used instead
+
+
+def _version(name: str) -> tuple:
+    import re
+    return tuple(int(x) for x in re.findall(r"\d+", name.split("/")[-1])[:3]) or (0,)
+
+
+def pick_model(names: list[str], want_lite: bool = False) -> str:
+    """The newest Gemini Flash model that writes text. want_lite picks a Flash-Lite one when there is one."""
+    bad = ("image", "tts", "audio", "live", "embed", "vision", "preview-tts", "native", "robotics", "computer")
+    ok = [n.split("/")[-1] for n in names if "gemini" in n and "flash" in n and not any(b in n for b in bad)]
+    lite = [n for n in ok if "lite" in n]
+    full = [n for n in ok if "lite" not in n]
+    pool = (lite or full) if want_lite else (full or lite)
+    stable = [n for n in pool if "preview" not in n and "exp" not in n] or pool
+    return max(stable, key=lambda n: (_version(n), -len(n))) if stable else ""
+
+
+def list_models(key: str, session=None) -> list[str]:
+    s = session or requests
+    r = s.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": key},
+              params={"pageSize": 200}, timeout=20)
+    r.raise_for_status()
+    return [m["name"] for m in r.json().get("models", []) if "generateContent" in m.get("supportedGenerationMethods", [])]
+
+
 def gemini_json(prompt: str, key: str, model: str, session=None, timeout: float = 60):
     s = session or requests
-    r = s.post(GEMINI_URL.format(model=model), headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-               json={"contents": [{"parts": [{"text": prompt}]}],
-                     "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}},
-               timeout=timeout)
+    use = _RESOLVED.get(model, model)
+
+    def call(m):
+        return s.post(GEMINI_URL.format(model=m), headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+                      json={"contents": [{"parts": [{"text": prompt}]}],
+                            "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}},
+                      timeout=timeout)
+    r = call(use)
+    if r.status_code == 404:                  # Google retired this model name: switch to the newest Flash it offers
+        newer = pick_model(list_models(key, s), want_lite="lite" in model)
+        if newer and newer != use:
+            _RESOLVED[model] = newer
+            r = call(newer)
     r.raise_for_status()
     return _json(r.json()["candidates"][0]["content"]["parts"][0]["text"])
 
